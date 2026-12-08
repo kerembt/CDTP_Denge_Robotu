@@ -1,0 +1,33 @@
+CDTP denge robotu (Kerem) - robot hafizasindaki ayarlar, 08.12.2026 20:30
+"liste" ciktisindan, kablosuz guncellemeden ONCE alindi. Ayarlar kaydedildi ("kaydet").
+
+kp         = 0.13
+ki         = 0
+kd         = 0.0025
+vkp        = 2
+vki        = 0.5
+vff        = 0
+tkp        = 0.05
+tki        = 0.1
+alfa       = 0.98
+ofset      = 0.13422
+max_egim   = 5
+olu_sol    = 0.04
+olu_sag    = 0.062
+olu_sol_g  = 0.052
+olu_sag_g  = 0.074
+enk_tur    = 1312
+el_hiz     = 0.5
+el_donus   = 0.4
+el_mod     = 1
+adim_m     = 0.5      (ekranda okunamadi, varsayilan)
+donus_der  = 90
+teker_cap  = 0.065
+iz         = 0.24     (olculmedi, Eyup robotunun degeri)
+yavas_ivme = 1
+imu_eksen  = 1
+imu_yon    = 1
+sol_motor_yon = -1
+sag_motor_yon = 1
+sol_enk_yon   = -1
+sag_enk_yon   = 1

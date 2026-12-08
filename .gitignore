@@ -1,3 +1,7 @@
 __pycache__/
 *.png
 *.svg
+
+# Arduino derleme ciktisi ve yukleme kaydi
+kod/denge_robotu/build/
+*.log

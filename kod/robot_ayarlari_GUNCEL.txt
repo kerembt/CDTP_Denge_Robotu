@@ -1,0 +1,27 @@
+Robotta kayitli ayarlar (08.12.2026 21:41, yazilim: devrilme 30 derece, Bluetooth adi CDTP_Denge_GR43)
+Robot sifirlanirsa seri ekrandan "set <ad> <deger>" ile tek tek girip "kaydet" yaz.
+
+kp 0.16
+ki 0
+kd 0.003
+vkp 3
+vki 0.6
+vff 0
+tkp 0.2
+tki 0.4
+alfa 0.98
+ofset 0.13422
+max_egim 10
+olu_sol 0.02
+olu_sag 0.031
+olu_sol_g 0.026
+olu_sag_g 0.037
+enk_tur 1312
+teker_cap 0.065
+iz 0.24
+imu_eksen 1
+imu_yon 1
+sol_motor_yon -1
+sag_motor_yon 1
+sol_enk_yon -1
+sag_enk_yon 1
