@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>CDTP Denge Robotu Kumanda</title>
+<style>
+  :root {
+    --bg: #f3f4f1; --kart: #ffffff; --yazi: #1d211f; --soluk: #66706a;
+    --tus: #e4e8e4; --tus-bas: #c9d1ca; --ana: #1f6f54; --dur: #c0392b; --uyari: #b7791f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141716; --kart: #1e2220; --yazi: #e9ece9; --soluk: #9aa39d;
+            --tus: #2a302d; --tus-bas: #3a423e; --ana: #3fae84; --dur: #e0533f; --uyari: #e0a43f; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--yazi);
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+         max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .sayfa { max-width: 460px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 20px; margin: 0; }
+  .kart { background: var(--kart); border-radius: 14px; padding: 14px; }
+  .satir { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .durum { font-size: 15px; color: var(--soluk); }
+  .durum b { color: var(--yazi); }
+  button { font: inherit; border: 0; border-radius: 14px; background: var(--tus); color: var(--yazi);
+           font-weight: 600; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  button:active { background: var(--tus-bas); }
+  button:disabled { opacity: .4; }
+  #baglan { width: 100%; padding: 16px; font-size: 18px; background: var(--ana); color: #fff; }
+  .izgara { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .izgara button { height: 92px; font-size: 18px; }
+  #dur { background: var(--dur); color: #fff; font-size: 22px; }
+  .bilgi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
+  .bilgi .deger { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bilgi .ad { font-size: 13px; color: var(--soluk); }
+  #mesaj { min-height: 22px; font-size: 15px; }
+  .hata { color: var(--dur); }
+  .not { font-size: 13px; color: var(--soluk); line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="sayfa">
+  <div class="satir">
+    <h1>Denge Robotu Kumanda</h1>
+  </div>
+
+  <div class="kart">
+    <div class="satir">
+      <div class="durum">Bağlantı: <b id="baglanti">bağlı değil</b></div>
+      <div class="durum">Motor: <b id="motor">-</b></div>
+    </div>
+  </div>
+
+  <button id="baglan">Robota bağlan</button>
+
+  <div class="izgara">
+    <div></div>
+    <button data-k="1" disabled>İLERİ</button>
+    <div></div>
+    <button data-k="3" disabled>SOLA</button>
+    <button id="dur" data-k="0" disabled>DUR</button>
+    <button data-k="4" disabled>SAĞA</button>
+    <div></div>
+    <button data-k="2" disabled>GERİ</button>
+    <div></div>
+  </div>
+
+  <div class="kart bilgi">
+    <div><div class="deger" id="egim">-</div><div class="ad">Eğim (derece)</div></div>
+    <div><div class="deger" id="pil">-</div><div class="ad">Pil</div></div>
+    <div><div class="deger" id="sure">-</div><div class="ad">Açık kalma</div></div>
+  </div>
+
+  <div class="kart"><div id="mesaj">Robotu açıp dengeye aldıktan sonra "Robota bağlan" tuşuna bas.</div></div>
+
+  <div class="not">
+    İleri ve geri tuşu robotu yaklaşık yarım metre götürüp durdurur. Sola ve sağa tuşu olduğu yerde
+    90 derece döndürür. Robot dengede değilse komutları kabul etmez. Bağlantı koparsa robot kendisi durur.
+    iPhone'da bu sayfayı Safari ile değil Bluefy tarayıcısıyla aç. Android'de Chrome yeterli.
+  </div>
+</div>
+
+<script>
+const SERVIS    = "4570ee76-5ea5-486a-ad35-cd09392491e3";
+const TELEMETRI = "dabc6282-5172-4642-8892-62566ad0398d";
+const KOMUT     = "10ec17bd-3022-4505-b2fc-cd96074c5ab2";
+const OLAY      = "e63e1144-590d-4fda-af13-7deeb964aeef";
+const KOMUT_AD  = ["DUR", "İLERİ", "GERİ", "SOLA", "SAĞA"];
+
+const $ = id => document.getElementById(id);
+const tuslar = document.querySelectorAll("button[data-k]");
+let cihaz = null, komutK = null, yaziyor = false;
+
+function mesaj(metin, hata) {
+  $("mesaj").textContent = metin;
+  $("mesaj").className = hata ? "hata" : "";
+}
+
+function tuslarAcik(acik) { tuslar.forEach(t => t.disabled = !acik); }
+
+function koptu() {
+  komutK = null;
+  tuslarAcik(false);
+  $("baglanti").textContent = "bağlı değil";
+  $("motor").textContent = "-";
+  $("baglan").textContent = "Robota bağlan";
+  $("baglan").disabled = false;
+  mesaj("Bağlantı koptu. Robot kendisi durdu. Tekrar bağlanabilirsin.", true);
+}
+
+async function baglan() {
+  if (!navigator.bluetooth) {
+    mesaj("Bu tarayıcı Bluetooth desteklemiyor. iPhone'da Bluefy, Android'de Chrome ile aç.", true);
+    return;
+  }
+  try {
+    $("baglan").disabled = true;
+    mesaj("Robot aranıyor. Listeden CDTP_Denge'yi seç.");
+    cihaz = await navigator.bluetooth.requestDevice({ filters: [{ services: [SERVIS] }] });
+    cihaz.addEventListener("gattserverdisconnected", koptu);
+    mesaj("Bağlanıyor...");
+    const sunucu = await cihaz.gatt.connect();
+    const servis = await sunucu.getPrimaryService(SERVIS);
+    komutK = await servis.getCharacteristic(KOMUT);
+
+    const tel = await servis.getCharacteristic(TELEMETRI);
+    tel.addEventListener("characteristicvaluechanged", e => telemetri(e.target.value));
+    await tel.startNotifications();
+
+    try {
+      const olay = await servis.getCharacteristic(OLAY);
+      olay.addEventListener("characteristicvaluechanged", e => komutOlayi(e.target.value));
+      await olay.startNotifications();
+    } catch (e) { /* olay bildirimi olmasa da kumanda çalışır */ }
+
+    $("baglanti").textContent = cihaz.name || "bağlı";
+    $("baglan").textContent = "Bağlantıyı kes";
+    $("baglan").disabled = false;
+    tuslarAcik(true);
+    mesaj("Bağlandı. Komut gönderebilirsin.");
+  } catch (e) {
+    $("baglan").disabled = false;
+    if (e && e.name === "NotFoundError") mesaj("Robot seçilmedi.", true);
+    else mesaj("Bağlanamadı: " + (e && e.message ? e.message : e), true);
+  }
+}
+
+function telemetri(v) {
+  if (v.byteLength < 12) return;
+  const pilYuzde = v.getUint8(2);
+  const bayrak = v.getUint8(3);
+  const egim = v.getInt16(4, true) / 100;
+  const pilMv = v.getUint16(6, true);
+  const ms = v.getUint32(8, true);
+  $("egim").textContent = egim.toFixed(1);
+  $("pil").textContent = pilMv > 3000 ? (pilMv / 1000).toFixed(1) + " V" : "ölçülmüyor";
+  const dk = Math.floor(ms / 60000), sn = Math.floor(ms / 1000) % 60;
+  $("sure").textContent = dk + ":" + String(sn).padStart(2, "0");
+  $("motor").textContent = (bayrak & 2) ? "açık" : "kapalı";
+  if (bayrak & 4) mesaj("Robot bir hata bildirdi (IMU okunamadı olabilir).", true);
+}
+
+function komutOlayi(v) {
+  if (v.byteLength < 4) return;
+  const k = v.getUint8(1), kaynak = v.getUint8(2), sonuc = v.getUint8(3);
+  const ad = KOMUT_AD[k] || ("kod " + k);
+  const kim = kaynak === 1 ? "eldiven" : "telefon";
+  if (sonuc === 0) mesaj(ad + " komutu uygulandı (" + kim + ").");
+  else if (sonuc === 2) mesaj(ad + " reddedildi. Robot dengede mi? Eldiven açık mı?", true);
+  else mesaj(ad + " geçersiz komut.", true);
+}
+
+async function gonder(k) {
+  if (!komutK) return;
+  if (yaziyor && k !== 0) return;
+  yaziyor = true;
+  try {
+    const veri = new Uint8Array([k]);
+    if (komutK.writeValueWithResponse) await komutK.writeValueWithResponse(veri);
+    else await komutK.writeValue(veri);
+    if (navigator.vibrate) navigator.vibrate(30);
+  } catch (e) {
+    mesaj("Komut gönderilemedi: " + (e && e.message ? e.message : e), true);
+  } finally {
+    yaziyor = false;
+  }
+}
+
+$("baglan").addEventListener("click", () => {
+  if (cihaz && cihaz.gatt.connected) { gonder(0).finally(() => cihaz.gatt.disconnect()); }
+  else baglan();
+});
+tuslar.forEach(t => t.addEventListener("click", () => gonder(Number(t.dataset.k))));
+</script>
+</body>
+</html>
