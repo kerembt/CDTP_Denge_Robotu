@@ -1,0 +1,19 @@
+// İrem'in prototipindeki yön kararı (Arduino IR_Alici.ino ile aynı eşikler)
+void irTestYaz() {
+  uint16_t sol, orta, sag, diger;
+  irSayilariAl(sol, orta, sag, diger);
+  int toplam = sol + orta + sag;
+  const char* karar;
+  float hata = 0;
+  if (toplam == 0) karar = "ISTASYONU ARA";
+  else if (max(sol, max(orta, sag)) < 2) karar = "ZAYIF SINYAL - BEKLE";
+  else {
+    hata = (float)(sag - sol) / toplam;
+    if (fabsf(hata) <= 0.10f) karar = orta >= 2 ? "DUZ ILERI" : "BELIRSIZ - TEKRAR TARA";
+    else if (hata > 0) karar = hata >= 0.65f ? "KESKIN SAGA DON" : hata >= 0.30f ? "SAGA DON" : "HAFIF SAGA DON";
+    else karar = hata <= -0.65f ? "KESKIN SOLA DON" : hata <= -0.30f ? "SOLA DON" : "HAFIF SOLA DON";
+  }
+  Log.printf("IR  sol(D34):%u  orta(D13):%u  sag(D35):%u  bozuk:%u  yon hatasi:%+.2f  -> %s\n",
+             sol, orta, sag, diger, hata, karar);
+}
+

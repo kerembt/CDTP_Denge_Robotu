@@ -21,6 +21,7 @@ constexpr int PIN_IMU_INT = 23;    // IMU INT (şimdilik kullanılmıyor)
 constexpr int PIN_EN = 4;          // Acil stop NC üzerinden 4 EN pinine gider. LOW = motorlar kapalı
 constexpr int PIN_IR_SOL = 34;     // Sol TSOP OUT (sinyal varken LOW)
 constexpr int PIN_IR_SAG = 35;     // Sağ TSOP OUT
+constexpr int PIN_IR_ORTA = 13;    // Orta TSOP OUT (üçüncü alıcı, İrem'in devresi)
 constexpr int PIN_SARJ = 36;       // VP: şarj algılama (10k/18k)
 constexpr int PIN_PIL = 39;        // VN: pil ölçümü (100k/27k)
 constexpr int PIN_DUGME = 0;       // Kartın BOOT tuşu: başlat/durdur (basınca LOW)

@@ -18,6 +18,7 @@
 #include "telefon.h"
 #include "izleme.h"
 #include "ota.h"
+#include "ir.h"
 
 Iletisim Log;  // USB + Bluetooth
 
@@ -52,7 +53,7 @@ bool telemetri = false;
 bool imuVar = false;
 
 // ---------------- Test ----------------
-const uint8_t T_YOK = 0, T_IMU = 1, T_ENK = 2, T_MOTOR = 3, T_OLU = 4, T_PIL = 5;
+const uint8_t T_YOK = 0, T_IMU = 1, T_ENK = 2, T_MOTOR = 3, T_OLU = 4, T_PIL = 5, T_IR = 6;
 uint8_t test = T_YOK;
 int testTaraf = 0;        // 0 sol, 1 sağ, 2 ikisi
 float testGuc = 0;
@@ -496,6 +497,7 @@ void dugmeVeLed() {
 // ================================================================
 void testBitir() {
   if (test == T_MOTOR || test == T_OLU) motorDurdur();
+  if (test == T_IR) irKapat();
   test = T_YOK;
 }
 
@@ -505,7 +507,7 @@ float yonluSayim(int taraf, int32_t fark) {
 
 void testBasla(const char* tur, const char* a2, const char* a3) {
   if (durum == DENGE) { Log.println(F("Once 'dur' yaz.")); return; }
-  if (!tur) { Log.println(F("test imu | enk | pil | motor <sol|sag|iki> [guc] | olu <sol|sag>")); return; }
+  if (!tur) { Log.println(F("test imu | enk | pil | ir | motor <sol|sag|iki> [guc] | olu <sol|sag>")); return; }
   testSayac = 0;
   testBasSol = enkSol();
   testBasSag = enkSag();
@@ -521,6 +523,12 @@ void testBasla(const char* tur, const char* a2, const char* a3) {
   } else if (!strcmp(tur, "pil")) {
     Log.println(F("Pil ve sarj voltaji. Bitirmek icin Enter."));
     test = T_PIL;
+  } else if (!strcmp(tur, "ir")) {
+    Log.println(F("IR testi: 2 saniyede bir sol/orta/sag dogru istasyon paketi ve yon. Bitirmek icin Enter."));
+    irAc();
+    uint16_t a, b, c, d;
+    irSayilariAl(a, b, c, d);
+    test = T_IR;
   } else if (!strcmp(tur, "motor")) {
     if (taraf < 0) { Log.println(F("test motor <sol|sag|iki> [guc -0.6..0.6]")); return; }
     testTaraf = taraf;
@@ -542,6 +550,25 @@ void testBasla(const char* tur, const char* a2, const char* a3) {
   }
 }
 
+// İrem'in prototipindeki yön kararı (Arduino IR_Alici.ino ile aynı eşikler)
+void irTestYaz() {
+  uint16_t sol, orta, sag, diger;
+  irSayilariAl(sol, orta, sag, diger);
+  int toplam = sol + orta + sag;
+  const char* karar;
+  float hata = 0;
+  if (toplam == 0) karar = "ISTASYONU ARA";
+  else if (max(sol, max(orta, sag)) < 2) karar = "ZAYIF SINYAL - BEKLE";
+  else {
+    hata = (float)(sag - sol) / toplam;
+    if (fabsf(hata) <= 0.10f) karar = orta >= 2 ? "DUZ ILERI" : "BELIRSIZ - TEKRAR TARA";
+    else if (hata > 0) karar = hata >= 0.65f ? "KESKIN SAGA DON" : hata >= 0.30f ? "SAGA DON" : "HAFIF SAGA DON";
+    else karar = hata <= -0.65f ? "KESKIN SOLA DON" : hata <= -0.30f ? "SOLA DON" : "HAFIF SOLA DON";
+  }
+  Log.printf("IR  sol(D34):%u  orta(D13):%u  sag(D35):%u  bozuk:%u  yon hatasi:%+.2f  -> %s\n",
+             sol, orta, sag, diger, hata, karar);
+}
+
 void testAdimi() {
   if (test == T_YOK) return;
   testSayac++;
@@ -560,6 +587,8 @@ void testAdimi() {
   } else if (test == T_PIL && testSayac % 100 == 0) {
     Log.printf("pil:%.2f V  sarj girisi:%.2f V  sarjda:%s  ham VN:%d mV\n", pilVoltaji(), sarjVoltaji(),
                   sarjda() ? "evet" : "hayir", analogReadMilliVolts(PIN_PIL));
+  } else if (test == T_IR && testSayac % 400 == 0) {
+    irTestYaz();
   } else if (test == T_MOTOR && testSayac >= 400) {
     motorDurdur();
     Log.printf("Bitti. sol: %+ld sayim, sag: %+ld sayim (guc + ise ikisi de + olmali)\n",
@@ -687,6 +716,7 @@ void yardim() {
     "test imu              aci okuma (one egince + olmali)\n"
     "test enk              enkoder sayimi (elle cevir)\n"
     "test pil              pil ve sarj voltaji\n"
+    "test ir               istasyon IR alicilari: paket sayisi ve yon (2 s)\n"
     "test motor sol 0.2    motoru 2 s dondur (sol|sag|iki, guc -0.6..0.6)\n"
     "test olu sol [geri]   olu bolgeyi bul (ileri ya da geri yon)\n"
     "kalib                 gyro kalibrasyonu (robot hareketsiz)\n"

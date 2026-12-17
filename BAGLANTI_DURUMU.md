@@ -253,3 +253,15 @@ Durum: robot kendi kendine dengede duruyor, hafif vurunca toparlıyor, sert vuru
 Telefon kontrolü: `kumanda/index.html`, adres kerembt.github.io/CDTP_Denge_Robotu/kumanda. iPhone'da Bluefy tarayıcısı, Android'de Chrome. İleri/geri 0.5 m, sola/sağa 90 derece. Test edildi, çalışıyor.
 
 Hâlâ eksik: acil stop (elektrikçi takacak), pil ölçüm bölücüsü (pil 0.67 V görünüyor, bağlı değil).
+
+---
+
+## 12) 17.12.2026: Hasan'ın Wi-Fi izleme kodu ve İrem'in IR alıcıları
+
+- Robot kodu artık Hasan'ın Wi-Fi izleme eklentisini içeriyor (ayrıntı `kod/WIFI_IZLEME_NOTU.md`). Robot `CDTP-ROBOT-GR43` Wi-Fi ağını açıyor.
+- İrem'in IR devresi: istasyonda 1 IR LED (NEC, adres 0x10, komut 0x45, Arduino Uno), robotta 3 alıcı. Arduino üzerinde test edildi: üç kanal ayrı ayrı doğru, verici kapalıyken 0, 40 cm'de ve iki yanda 45 derecede yön doğru.
+- Alıcılar ESP32'ye bağlandı (breadboard, siyah dişi pinler): turuncu 3V3, yeşil GND, yeşil (sol) D34, sarı (orta) D13, gri (sağ) D35. Besleme 3.3 V.
+- Robot koduna IR okuma eklendi (`ir.cpp`, `ir.h`, kütüphanesiz NEC çözücü). Seri ekranda `test ir` 2 saniyede bir paket sayılarını ve yön kararını yazar. ESP32 üzerinde test edildi: karşıdan 8/8/7 paket "düz ileri", sol kapatılınca 0/7/7 "sağa dön".
+- Robotun Bluetooth seri portu artık COM11 (Arduino'lar COM8 ve COM9'u aldı). Kablosuz güncelleme: `kod/guncelle/robot_guncelle_COM11.bat`.
+- Proje klasörü Masaüstü\ÇDTP\CDTP_Denge_Robotu altına taşındı.
+- Hâlâ eksik: otonom yanaşma yazılımı (istasyon hazır olunca), acil stop, pil ölçüm bölücüsü.
