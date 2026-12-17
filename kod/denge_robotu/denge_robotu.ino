@@ -16,6 +16,7 @@
 #include "iletisim.h"
 #include "eldiven.h"
 #include "telefon.h"
+#include "izleme.h"
 #include "ota.h"
 
 Iletisim Log;  // USB + Bluetooth
@@ -98,6 +99,14 @@ void setup() {
   if (telefonBaslat(BLE_ADI)) Log.printf("BLE acik: mobil uygulama '%s' adiyla bulur.\n", BLE_ADI);
   else Log.println(F("UYARI: BLE baslatilamadi, mobil uygulama baglanamaz."));
   telefonKomutFonksiyonu(telefonKomutu);
+  // Mobil izleme uygulaması (Wi-Fi). eldivenBaslat()'tan sonra olmalı: erişim noktası eldivenin kanalında açılır.
+  if (WIFI_IZLEME_ACIK) {
+    if (izlemeBaslat(WIFI_AG_ADI, WIFI_AG_SIFRE, WIFI_IZLEME_PORT))
+      Log.printf("Wi-Fi izleme acik: ag '%s', uygulama 192.168.4.1:%u adresine baglanir.\n", WIFI_AG_ADI,
+                 (unsigned)WIFI_IZLEME_PORT);
+    else
+      Log.println(F("UYARI: Wi-Fi izleme baslatilamadi, izleme uygulamasi baglanamaz. Robotun geri kalani calisir."));
+  }
   oncekiSol = enkSol();
   oncekiSag = enkSag();
   Log.printf("Pil: %.2f V\n", pilVoltaji());
@@ -119,6 +128,8 @@ void loop() {
     dugmeVeLed();
     if (telemetri && tik % 10 == 0) telemetriYaz();
     if (tik % (TELEFON_TELEMETRI_MS * 1000 / IC_DONGU_US) == 0) telefonTelemetriYaz();
+    // Wi-Fi izleme: diğer işlerle aynı tike denk gelmesin diye 7 tik kaydırıldı
+    if (WIFI_IZLEME_ACIK && tik % (IZLEME_GUNCELLEME_MS * 1000 / IC_DONGU_US) == 7) izlemeTelemetriYaz();
   }
   telefonGuncelle();  // telefon komutları ve 1 Hz telemetri gönderimi (bloklamaz)
 }
@@ -421,6 +432,34 @@ void telefonTelemetriYaz() {
   telefonTelemetri(yuzde, sarjda(), imuVar ? egim : 0, mv, motorEtkinMi(), hata);
 }
 
+// ---------------- Mobil izleme uygulaması (Wi-Fi) ----------------
+// telefonTelemetriYaz() ile aynı kaynaklar. Gönderim izleme.cpp'deki görevde (1 Hz, olaylar anında).
+const char* izlemeKomutAdi(uint8_t k) {
+  switch (k) {
+    case 1: return "FWD";    // Command::Forward
+    case 2: return "BACK";   // Command::Backward
+    case 3: return "LEFT";   // Command::Left
+    case 4: return "RIGHT";  // Command::Right
+    default: return "STOP";  // Command::Stop
+  }
+}
+
+void izlemeTelemetriYaz() {
+  IzlemeVerisi v;
+  float pv = pilVoltaji();
+  v.egimVar = imuVar && aciHazir;
+  v.egim = aci - A.ofset;
+  v.pilVar = pv >= 8.0f;  // telefonTelemetriYaz ile aynı eşik: bölücü bağlı değilken pil gönderilmez
+  v.pilV = pv;
+  v.pilYuzde = (uint8_t)lroundf(constrain((pv - PIL_BOS_VOLTAJ) / (PIL_DOLU_VOLTAJ - PIL_BOS_VOLTAJ), 0.0f, 1.0f) * 100.0f);
+  v.sarjVar = SARJ_ALGILAMA_BAGLI;
+  v.sarjda = sarjda();
+  v.mod = durum == DENGE ? "MANUAL" : "IDLE";
+  v.komut = izlemeKomutAdi(telefonSonUygulananKomut());
+  v.devrik = durum == DEVRIK;
+  izlemeTelemetri(v);
+}
+
 // Kablosuz kullanım: BOOT tuşu başlat/durdur, mavi LED durum.
 //   LED sürekli yanık: dengede
 //   LED hızlı yanıp sönüyor: robot dik, BOOT'a basınca başlar
@@ -611,6 +650,7 @@ void komutIsle(char* s) {
   } else if (!strcmp(k, "i2c")) i2cTara(Log);
   else if (!strcmp(k, "eldiven")) eldivenDurum(Log);
   else if (!strcmp(k, "telefon")) telefonDurum(Log);
+  else if (!strcmp(k, "izleme")) izlemeDurum(Log);
   else if (!strcmp(k, "guncelle")) {
     // Kablosuz güncelleme: robot/guncelle/robot_guncelle.bat gönderir
     if (!a1 || !a2) { Log.println(F("guncelle <boyut> <md5>  (bilgisayardan robot_guncelle.bat ile)")); return; }
@@ -641,6 +681,7 @@ void yardim() {
     "durum                 anlik durum\n"
     "eldiven               eldiven baglantisi ve son komut\n"
     "telefon               mobil uygulama (BLE) baglantisi ve son komut\n"
+    "izleme                Wi-Fi izleme uygulamasi: ag adi, adres, baglanti\n"
     "guncelle <boyut> <md5> kablosuz guncelleme (robot_guncelle.bat kullanir)\n"
     "i2c                   I2C taramasi (IMU 0x68)\n"
     "test imu              aci okuma (one egince + olmali)\n"
@@ -673,6 +714,7 @@ void durumYaz() {
                 (unsigned long)imuHata, (unsigned long)gecikme);
   eldivenDurum(Log);
   telefonDurum(Log);
+  izlemeDurum(Log);
 }
 
 void telemetriYaz() {

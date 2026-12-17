@@ -40,6 +40,7 @@ static uint16_t pilMv = 0;
 static uint8_t komutSira = 0;
 static bool telefonHarekette = false;  // telefonun son uygulanan komutu hareket mi (kopmada DUR için)
 static uint8_t sonKomut = 0, sonKaynak = 0, sonSonuc = 0;
+static volatile uint8_t sonUygulanan = 0;  // Wi-Fi izleme için (telefonSonUygulananKomut)
 static uint32_t olaySayisi = 0, gelenKomut = 0, baglantiSayisi = 0;
 static bool hazir = false;
 
@@ -180,6 +181,7 @@ void telefonKomutOlayi(uint8_t komut, uint8_t kaynak, uint8_t sonuc, uint16_t el
   sonKomut = komut;
   sonKaynak = kaynak;
   sonSonuc = sonuc;
+  if (sonuc == SONUC_UYGULANDI) sonUygulanan = komut;
   olaySayisi++;
   if (olayKuyrugu == nullptr) return;
   uint8_t p[10];
@@ -193,6 +195,8 @@ void telefonKomutOlayi(uint8_t komut, uint8_t kaynak, uint8_t sonuc, uint16_t el
 }
 
 bool telefonBagli() { return bagli; }
+
+uint8_t telefonSonUygulananKomut() { return sonUygulanan; }
 
 void telefonGuncelle() {
   if (!hazir) return;

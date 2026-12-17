@@ -56,3 +56,13 @@ constexpr float PIL_DOLU_VOLTAJ = 12.6f;                 // 3S Li-ion: %100 (hü
 constexpr const char* BT_ADI = "CDTP_Denge_GR43";    // Bluetooth seri port (bilgisayardan izleme ve ayar)
 constexpr const char* BLE_ADI = "CDTP-ROBOT";   // mobil uygulamanın aradığı BLE adı (uygulama.md 3)
 constexpr uint32_t TELEFON_TELEMETRI_MS = 200;  // telemetri değerlerinin güncellenme aralığı (gönderim 1 Hz)
+
+// Mobil izleme uygulaması (ÇDTP İzleme) için Wi-Fi (izleme.h). Robot kendi ağını açar,
+// telefon bu ağa katılıp 192.168.4.1:WIFI_IZLEME_PORT adresine bağlanır. Kanal eldivenin ESP-NOW kanalıdır.
+// Eldiven, Bluetooth ya da kablosuz güncellemede sorun çıkarsa false yap: robot bu eklentiden önceki gibi çalışır.
+constexpr bool WIFI_IZLEME_ACIK = true;
+constexpr const char* WIFI_AG_ADI = "CDTP-ROBOT-GR43";
+constexpr const char* WIFI_AG_SIFRE = "cdtp2026";        // en az 8 karakter
+constexpr uint16_t WIFI_IZLEME_PORT = 8080;
+constexpr uint32_t IZLEME_GUNCELLEME_MS = 100;           // değer güncelleme ve olay denetimi (gönderim 1 Hz, olaylar anında)
+constexpr bool SARJ_ALGILAMA_BAGLI = false;              // VP şarj bölücüsü takılınca true: "chg" alanı ve CHG_ON/OFF olayları gider

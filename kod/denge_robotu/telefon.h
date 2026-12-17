@@ -44,5 +44,8 @@ void telefonKomutOlayi(uint8_t komut, uint8_t kaynak, uint8_t sonuc,
                        uint16_t eldivenGecikmeMs = GECIKME_BILINMIYOR);
 
 bool telefonBagli();
+// Son uygulanan komut (telefon ya da eldiven, Command kodu). Hiç komut uygulanmadıysa 0 (DUR).
+// Wi-Fi izleme (izleme.h) "cmd" alanı için okur.
+uint8_t telefonSonUygulananKomut();
 void telefonGuncelle();         // ana döngüden sık çağrılır, bloklamaz: komut kuyruğu ve 1 Hz telemetri
 void telefonDurum(Stream& s);   // bağlantı, son komut, sayaçlar
