@@ -244,7 +244,7 @@ Koddaki değişiklikler (`kod/denge_robotu`, Eyüp'ün koduna göre):
 - `config.h`: DEVRILME_ACISI 40 yerine 30 derece. Robot yerde yatarken ön 44.75, arka -45.97 derece ölçüldü.
 - `config.h`: Bluetooth adı CDTP_Denge_GR43 (Eyüp'lerin robotuyla karışmasın diye).
 
-Kablosuz güncelleme: `kod/guncelle/robot_guncelle_COM8.bat` ile Bluetooth üzerinden yükleniyor (yaklaşık 90 saniye). Arduino IDE'de port COM8'den başka porta alınmalı, robot durmuş olmalı.
+Kablosuz güncelleme: Bluetooth üzerinden yükleniyor (17.12.2026 itibarıyla `kod/guncelle/robot_guncelle_COM11.bat`) (yaklaşık 90 saniye). Arduino IDE'de port robotun portundan (şimdi COM11) başka porta alınmalı, robot durmuş olmalı.
 
 Robotta kayıtlı güncel ayarlar: `kod/robot_ayarlari_GUNCEL.txt`. Özet: kp 0.16, kd 0.003, vkp 3, vki 0.6, tkp 0.2, tki 0.4, max_egim 10, ölü bölge değerleri ölçülenin yüzde 20'si (olu_sol 0.02, olu_sag 0.031, olu_sol_g 0.026, olu_sag_g 0.037).
 
