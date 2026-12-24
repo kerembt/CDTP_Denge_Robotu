@@ -31,6 +31,8 @@
   #baglan { width: 100%; padding: 16px; font-size: 18px; background: var(--ana); color: #fff; }
   .izgara { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .izgara button { height: 92px; font-size: 18px; }
+  .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ikili button { height: 64px; font-size: 16px; }
   #dur { background: var(--dur); color: #fff; font-size: 22px; }
   .bilgi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
   .bilgi .deger { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -67,6 +69,11 @@
     <div></div>
   </div>
 
+  <div class="ikili">
+    <button data-k="5" disabled>İSTASYONA GİT</button>
+    <button data-k="6" disabled>İSTASYONDAN ÇIK</button>
+  </div>
+
   <div class="kart bilgi">
     <div><div class="deger" id="egim">-</div><div class="ad">Eğim (derece)</div></div>
     <div><div class="deger" id="pil">-</div><div class="ad">Pil</div></div>
@@ -77,7 +84,7 @@
 
   <div class="not">
     İleri ve geri tuşu robotu yaklaşık yarım metre götürüp durdurur. Sola ve sağa tuşu olduğu yerde
-    90 derece döndürür. Robot dengede değilse komutları kabul etmez. Bağlantı koparsa robot kendisi durur.
+    90 derece döndürür. İstasyona git tuşu robotu IR ile istasyonu bulup yanaşmaya başlatır, herhangi bir yön tuşu ya da DUR yanaşmayı iptal eder. Robot dengede değilse komutları kabul etmez. Bağlantı koparsa robot kendisi durur.
     iPhone'da bu sayfayı Safari ile değil Bluefy tarayıcısıyla aç. Android'de Chrome yeterli.
   </div>
 </div>
@@ -87,7 +94,7 @@ const SERVIS    = "4570ee76-5ea5-486a-ad35-cd09392491e3";
 const TELEMETRI = "dabc6282-5172-4642-8892-62566ad0398d";
 const KOMUT     = "10ec17bd-3022-4505-b2fc-cd96074c5ab2";
 const OLAY      = "e63e1144-590d-4fda-af13-7deeb964aeef";
-const KOMUT_AD  = ["DUR", "İLERİ", "GERİ", "SOLA", "SAĞA"];
+const KOMUT_AD  = ["DUR", "İLERİ", "GERİ", "SOLA", "SAĞA", "İSTASYONA GİT", "İSTASYONDAN ÇIK"];
 
 const $ = id => document.getElementById(id);
 const tuslar = document.querySelectorAll("button[data-k]");

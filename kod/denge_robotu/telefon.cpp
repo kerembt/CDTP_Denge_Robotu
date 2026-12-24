@@ -205,7 +205,7 @@ void telefonGuncelle() {
   uint8_t komut;
   while (xQueueReceive(kuyruk, &komut, 0) == pdTRUE) {
     gelenKomut++;
-    if (komut > static_cast<uint8_t>(Command::Right)) {
+    if (komut > TELEFON_CIK) {
       telefonKomutOlayi(komut, KAYNAK_TELEFON, SONUC_GECERSIZ);
     } else if (komutFn != nullptr) {
       komutFn(komut);

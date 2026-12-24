@@ -1,6 +1,6 @@
 # Denge ve hareket kontrolü (İP4)
 
-Sorumlu: Kerem Oda (KOM). Son güncelleme: 24.12.2026.
+Sorumlu: Kerem Oda (KOM). Son güncelleme: 24.12.2026 (yanaşma eklendi).
 
 Bu belge robotun denge yazılımını, ayarın nasıl yapıldığını, ölçülen değerleri ve karşılaşılan sorunları anlatır. Sonuç raporunun kontrol ile ilgili kısımları (2.1, 3.1.2, 3.2, 4.3) buradan yazılabilir. Kablolama için `README.md`, güncel bağlantılar ve tarihli notlar için `BAGLANTI_DURUMU.md`, kodun kendisi için `kod/denge_robotu` klasörüne bakın.
 
@@ -99,7 +99,8 @@ Planda PID'den sonra LQR denemesi de vardı. Ayar beklenenden uzun sürdüğü i
 
 - **Telefon kumandası:** `kumanda/index.html`, adres kerembt.github.io/CDTP_Denge_Robotu/kumanda. Telefonun tarayıcısından BLE ile ileri, geri, sola, sağa ve dur komutu veriyor, robottan eğimi okuyor. iPhone'da Bluefy, Android'de Chrome ile açılıyor. Eldiven hazır olmadan hareket testleri için yapıldı.
 - **Bluetooth ile ayar ve yazılım yükleme:** `kod/guncelle/robot_guncelle_COM11.bat`. Arduino IDE'de Sketch > Export Compiled Binary ile çıkan dosyayı robota Bluetooth üzerinden yüklüyor.
-- **IR alıcı okuma:** Üç alıcıdan istasyonun kodlu sinyali sayılıyor, seri ekranda `test ir` ile görülüyor. Ayrıntı `kod/ir_modulu/OKU.md`. Yanaşma yazılımı istasyon tamamlanınca yazılacak.
+- **IR alıcı okuma:** Üç alıcıdan istasyonun kodlu sinyali sayılıyor, seri ekranda `test ir` ile görülüyor. Ayrıntı `kod/ir_modulu/OKU.md`.
+- **Otonom yanaşma (24.12.2026):** `kod/denge_robotu/yanasma.ino`. Robot dengedeyken `yanas` komutuyla ya da telefondaki İSTASYONA GİT tuşuyla başlıyor: arıyor, sol ve sağ alıcı farkına göre istasyona dönüyor, orta alıcı görünce yavaşça ilerliyor, şarj kontağında gerilim görünce duruyor. Derlendi, robotta henüz denenmedi. Kurulum ve test sırası `YANASMA_TESTI.md` içinde.
 
 ## 8. Rapora nereden ne alınır
 

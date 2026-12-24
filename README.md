@@ -19,6 +19,7 @@ Bu belgede kısaltma yok: her parça kendi adıyla yazıldı. Wago'lar işlevine
 | `kod/guncelle/` | Bluetooth ile kablosuz yazılım yükleme |
 | `kod/WIFI_IZLEME_NOTU.md` | Mobil uygulama için Wi-Fi veri yayını (Hasan Subaşı) |
 | `kod/ir_modulu/` | İstasyon IR alıcıları için okuma kodu ve açıklaması |
+| `YANASMA_TESTI.md` | Otonom yanaşma: şarj algılama bağlantısı, kodu yükleme, test sırası, ayarlar |
 | `kumanda/` | Telefon kumanda sayfası (kerembt.github.io/CDTP_Denge_Robotu/kumanda) |
 | `scripts/` | Şemaları üreten Python kodları (matplotlib + schemdraw) |
 
@@ -242,7 +243,7 @@ Ayrıntı `KONTROL.md` içinde. Kısaca: tümleyici filtre (α = 0.98, 200 Hz), 
 
 ## 12. Açık konular
 - Acil stop butonu ve pil ölçüm bölücüsü henüz takılı değil.
-- Şarj algılama bağlantısı (VP pini) henüz takılı değil.
+- Şarj algılama bağlantısı (VP pini) henüz takılı değil, nasıl bağlanacağı `YANASMA_TESTI.md` içinde.
 - PDF'in 2–6. sayfalarında hâlâ parça kodları (U1, X3 vb.) var; 1. sayfa ve bu belge kodsuz.
 
 ## Ekip

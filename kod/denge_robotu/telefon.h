@@ -17,6 +17,10 @@
 
 constexpr uint8_t PROTOKOL_SURUMU = 1;
 
+// GloveBytes.h'deki 0-4 (DUR..SAĞ) dışında telefondan gelebilen ek komutlar
+constexpr uint8_t TELEFON_YANAS = 5;  // istasyona otonom yanaş
+constexpr uint8_t TELEFON_CIK = 6;    // istasyondan uzaklaş
+
 // Komut olayının kaynağı
 constexpr uint8_t KAYNAK_TELEFON = 0;
 constexpr uint8_t KAYNAK_ELDIVEN = 1;

@@ -24,6 +24,8 @@ struct Ayarlar {
   float teker_cap;  // tekerlek çapı (m)
   float iz;         // iki tekerleğin temas noktaları arası mesafe (m)
   float yavas_ivme; // hedefe yaklaşırken yavaşlama (tur/s²)
+  // Otonom yanaşma (yanasma.ino)
+  float yn_ara, yn_hiz, yn_kp, yn_yon, yn_ters, yn_sure, yn_cik_m;
   float imu_eksen;  // 0: IMU'nun X ekseni ileri bakar, 1: Y ekseni ileri bakar
   // Yön işaretleri: +1 ya da -1
   float imu_yon, sol_motor_yon, sag_motor_yon, sol_enk_yon, sag_enk_yon;

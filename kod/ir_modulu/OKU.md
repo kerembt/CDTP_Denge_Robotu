@@ -13,7 +13,7 @@ Motor PWM zamanlayıcılarına dokunmaz.
 | VCC (150 ohm + kondansatörler üzerinden) | 3V3 |
 | GND | GND |
 
-İstasyon: NEC, adres 0x10, komut 0x45 (İrem'in IR_Verici.ino kodu).
+İstasyon: NEC, adres 0x10, komut 0x45 (İrem'in IR_Verici.ino kodu). Üç vericili istasyon için 0x46 ve 0x47 de istasyon sayılır, `irKodSayilariAl` kod başına sayıları verir.
 
 ## Koda eklemek
 1. `ir.h` ve `ir.cpp` dosyalarını robot kodunun klasörüne kopyala.

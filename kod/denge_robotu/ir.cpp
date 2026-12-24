@@ -14,12 +14,13 @@ struct IrKanal {
   volatile int64_t sonKenar;
   volatile uint16_t dogru;
   volatile uint16_t diger;
+  volatile uint16_t kod[IR_KOMUT_ADET];
 };
 
 static IrKanal kanal[3] = {
-  {(uint8_t)PIN_IR_SOL, 0, 0, 0, 0, 0, 0},
-  {(uint8_t)PIN_IR_ORTA, 0, 0, 0, 0, 0, 0},
-  {(uint8_t)PIN_IR_SAG, 0, 0, 0, 0, 0, 0},
+  {(uint8_t)PIN_IR_SOL, 0, 0, 0, 0, 0, 0, {0, 0, 0}},
+  {(uint8_t)PIN_IR_ORTA, 0, 0, 0, 0, 0, 0, {0, 0, 0}},
+  {(uint8_t)PIN_IR_SAG, 0, 0, 0, 0, 0, 0, {0, 0, 0}},
 };
 static bool acik = false;
 
@@ -65,10 +66,13 @@ static void IRAM_ATTR irKesme(void* arg) {
         }
         if (k->bit >= 32) {
           uint8_t b0 = k->deger, b1 = k->deger >> 8, b2 = k->deger >> 16, b3 = k->deger >> 24;
-          if ((uint8_t)(b0 ^ b1) == 0xFF && (uint8_t)(b2 ^ b3) == 0xFF && b0 == IR_ADRES && b2 == IR_KOMUT)
+          if ((uint8_t)(b0 ^ b1) == 0xFF && (uint8_t)(b2 ^ b3) == 0xFF && b0 == IR_ADRES &&
+              b2 >= IR_KOMUT && b2 < IR_KOMUT + IR_KOMUT_ADET) {
             k->dogru++;
-          else
+            k->kod[b2 - IR_KOMUT]++;
+          } else {
             k->diger++;
+          }
           k->durum = 0;
         }
       }
@@ -81,6 +85,7 @@ void irAc() {
   for (auto& k : kanal) {
     pinMode(k.pin, INPUT);
     k.durum = 0; k.dogru = 0; k.diger = 0; k.sonKenar = esp_timer_get_time();
+    for (auto& c : k.kod) c = 0;
     attachInterruptArg(digitalPinToInterrupt(k.pin), irKesme, &k, CHANGE);
   }
   acik = true;
@@ -99,5 +104,14 @@ void irSayilariAl(uint16_t& sol, uint16_t& orta, uint16_t& sag, uint16_t& diger)
   sol = kanal[0].dogru; orta = kanal[1].dogru; sag = kanal[2].dogru;
   diger = kanal[0].diger + kanal[1].diger + kanal[2].diger;
   for (auto& k : kanal) { k.dogru = 0; k.diger = 0; }
+  interrupts();
+}
+
+void irKodSayilariAl(uint16_t kod[IR_KOMUT_ADET]) {
+  noInterrupts();
+  for (uint8_t i = 0; i < IR_KOMUT_ADET; i++) {
+    kod[i] = 0;
+    for (auto& k : kanal) { kod[i] += k.kod[i]; k.kod[i] = 0; }
+  }
   interrupts();
 }

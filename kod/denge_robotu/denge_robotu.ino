@@ -269,6 +269,7 @@ void disDongu() {
     hedefDonus = 0;
     eldivenKontrolde = false;
   }
+  yanasmaAdimi();  // otonom yanaşma açıksa hedef hızı ve dönüşü o belirler (yanasma.ino)
   if (hareket != H_YOK) {
     hareketAdimi();
     sonKomutMs = millis();  // ölçülü hareket kendi komutunu üretir
@@ -326,6 +327,7 @@ void basla() {
 }
 
 void dur() {
+  yanasmaIptal("dur komutu");
   motorDurdur();
   durum = BEKLE;
   u = 0;
@@ -396,6 +398,19 @@ void hareketAdimi() {
 // Eldivenle aynı kodlar ve aynı ölçülü hareket: İLERİ/GERİ adim_m, SOL/SAĞ donus_der, DUR hareketi keser.
 // Eldiven paket gönderdiği sürece telefon dinlenmez: komut reddedilir (DUR dahil).
 void telefonKomutu(uint8_t komut) {
+  if (komut == TELEFON_YANAS || komut == TELEFON_CIK) {
+    if (eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) || durum != DENGE) {
+      Log.println(F("Telefon: yanasma/cikis reddedildi (eldiven acik ya da robot dengede degil)."));
+      telefonKomutOlayi(komut, KAYNAK_TELEFON, SONUC_REDDEDILDI);
+      return;
+    }
+    Log.println(komut == TELEFON_YANAS ? F("Telefon komutu: ISTASYONA YANAS") : F("Telefon komutu: ISTASYONDAN CIK"));
+    if (komut == TELEFON_YANAS) yanasmaBaslat();
+    else yanasmaCik();
+    telefonKomutOlayi(komut, KAYNAK_TELEFON, SONUC_UYGULANDI);
+    return;
+  }
+  yanasmaIptal("telefon komutu");
   Command k = static_cast<Command>(komut);
   if (eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS)) {
     Log.printf("Telefon komutu %s reddedildi: eldiven acik.\n", commandText(k));
@@ -552,7 +567,8 @@ void testBasla(const char* tur, const char* a2, const char* a3) {
 
 // İrem'in prototipindeki yön kararı (Arduino IR_Alici.ino ile aynı eşikler)
 void irTestYaz() {
-  uint16_t sol, orta, sag, diger;
+  uint16_t sol, orta, sag, diger, kod[IR_KOMUT_ADET];
+  irKodSayilariAl(kod);
   irSayilariAl(sol, orta, sag, diger);
   int toplam = sol + orta + sag;
   const char* karar;
@@ -567,6 +583,7 @@ void irTestYaz() {
   }
   Log.printf("IR  sol(D34):%u  orta(D13):%u  sag(D35):%u  bozuk:%u  yon hatasi:%+.2f  -> %s\n",
              sol, orta, sag, diger, hata, karar);
+  Log.printf("    kodlar: 0x45:%u  0x46:%u  0x47:%u\n", kod[0], kod[1], kod[2]);
 }
 
 void testAdimi() {
@@ -654,14 +671,22 @@ void komutIsle(char* s) {
   else if (!strcmp(k, "basla")) basla();
   else if (!strcmp(k, "dur")) dur();
   else if (!strcmp(k, "hiz")) {
+    yanasmaIptal("hiz komutu");
     hareketIptal();
     hedefHiz = a1 ? atof(a1) : 0;
     hedefDonus = a2 ? atof(a2) : 0;
     sonKomutMs = millis();
   } else if (!strcmp(k, "git")) {
+    yanasmaIptal("git komutu");
     hareketBaslat(H_DUZ, a1 ? atof(a1) : A.adim_m);
   } else if (!strcmp(k, "don")) {
+    yanasmaIptal("don komutu");
     hareketBaslat(H_DONUS, a1 ? atof(a1) : A.donus_der);
+  } else if (!strcmp(k, "yanas")) {
+    if (a1 && !strcmp(a1, "dur")) yanasmaIptal("yanas dur komutu");
+    else yanasmaBaslat();
+  } else if (!strcmp(k, "cik")) {
+    yanasmaCik();
   } else if (!strcmp(k, "tel")) {
     telemetri = a1 ? atoi(a1) != 0 : !telemetri;
   } else if (!strcmp(k, "test")) testBasla(a1, a2, a3);
@@ -717,6 +742,8 @@ void yardim() {
     "test enk              enkoder sayimi (elle cevir)\n"
     "test pil              pil ve sarj voltaji\n"
     "test ir               istasyon IR alicilari: paket sayisi ve yon (2 s)\n"
+    "yanas / yanas dur     istasyona otonom yanasma (robot dengedeyken) / iptal\n"
+    "cik                   istasyondan yn_cik_m geri uzaklas\n"
     "test motor sol 0.2    motoru 2 s dondur (sol|sag|iki, guc -0.6..0.6)\n"
     "test olu sol [geri]   olu bolgeyi bul (ileri ya da geri yon)\n"
     "kalib                 gyro kalibrasyonu (robot hareketsiz)\n"
@@ -745,6 +772,7 @@ void durumYaz() {
   eldivenDurum(Log);
   telefonDurum(Log);
   izlemeDurum(Log);
+  yanasmaDurumYaz(Log);
 }
 
 void telemetriYaz() {
