@@ -1,7 +1,7 @@
 # ÇDTP Denge Robotu – Kablolama ve Bağlantı Belgesi
 
 YTÜ Çok Disiplinli Tasarım Projesi (2026-27 Güz) · İki tekerlekli ev içi hasta destek robotu
-Hazırlayan: Kerem Oda (kontrol) · Danışman: Prof. Dr. Revna Acar Vural · Son güncelleme: 03.12.2026
+Hazırlayan: Kerem Oda (kontrol) · Danışman: Prof. Dr. Revna Acar Vural · Son güncelleme: 24.12.2026
 
 Bu belgede kısaltma yok: her parça kendi adıyla yazıldı. Wago'lar işlevine göre adlandırıldı (ör. "3.3V Wago'su").
 
@@ -12,6 +12,14 @@ Bu belgede kısaltma yok: her parça kendi adıyla yazıldı. Wago'lar işlevine
 | `README.md` | Bu belge: bütün pinler ve kablolar |
 | `docs/CDTP_Denge_Robotu_Devre_Semasi.pdf` | 6 sayfalık devre şeması (1. sayfa: toplu bağlantı şeması) |
 | `docs/orta_kat_3d.html` | Orta katın kuş bakışı 3D haritası (tarayıcıda aç, pinlere tıkla) |
+| `KONTROL.md` | Denge yazılımı: algoritma, son ayarlar, ölçülen değerler, sorunlar ve çözümler. Sonuç raporunun kontrol kısımları buradan yazılabilir. |
+| `BAGLANTI_DURUMU.md` | Güncel bağlantılar ve tarihli çalışma notları (8 ve 17 Aralık) |
+| `kod/denge_robotu/` | Robotun ESP32 kodu (Arduino IDE) |
+| `kod/robot_ayarlari_GUNCEL.txt` | Robotta kayıtlı son ayarlar |
+| `kod/guncelle/` | Bluetooth ile kablosuz yazılım yükleme |
+| `kod/WIFI_IZLEME_NOTU.md` | Mobil uygulama için Wi-Fi veri yayını (Hasan Subaşı) |
+| `kod/ir_modulu/` | İstasyon IR alıcıları için okuma kodu ve açıklaması |
+| `kumanda/` | Telefon kumanda sayfası (kerembt.github.io/CDTP_Denge_Robotu/kumanda) |
 | `scripts/` | Şemaları üreten Python kodları (matplotlib + schemdraw) |
 
 ---
@@ -229,16 +237,12 @@ Güç GND Wago'su ────────────── Regülatör IN−  
 7. Acil stopa bas: iki motor da durmalı.
 8. En son pil.
 
-## 11. Kontrol algoritması (plan)
-- Tümleyici filtre α = 0.98, 200 Hz
-- Kademeli PID: iç döngü açı (200 Hz), dış döngü hız (50 Hz), yön için PI
-- Ölü bölge telafisi, PWM 12 / pil voltajı ile ölçeklenir
-- 40°'yi geçerse motorlar kesilir; 1 saniye komut gelmezse durur ve dengede kalır
-- DUR komutu: el ortada düz tutulur
+## 11. Kontrol algoritması
+Ayrıntı `KONTROL.md` içinde. Kısaca: tümleyici filtre (α = 0.98, 200 Hz), cascade PID (iç döngü açı 200 Hz, dış döngü hız 50 Hz), yön için PI, motor başına ölü bölge telafisi. Eğim 30°'yi geçerse, robot kaldırılırsa ya da IMU art arda 5 kez okunamazsa motorlar kesilir. 1 saniye komut gelmezse robot durur ve dengede kalır.
 
 ## 12. Açık konular
-- Röle ve mikroşalterin yeri henüz belli değil.
-- Shield'in G/V/S sıraları ve V jumper'ı kontrol edilmedi.
+- Acil stop butonu ve pil ölçüm bölücüsü henüz takılı değil.
+- Şarj algılama bağlantısı (VP pini) henüz takılı değil.
 - PDF'in 2–6. sayfalarında hâlâ parça kodları (U1, X3 vb.) var; 1. sayfa ve bu belge kodsuz.
 
 ## Ekip
