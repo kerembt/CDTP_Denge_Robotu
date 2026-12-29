@@ -38,8 +38,8 @@
 #include <Preferences.h>
 
 const uint8_t Y_YOK = 0, Y_ARA = 1, Y_OLC = 2, Y_DON = 3, Y_YAKLAS = 4, Y_YERLESTI = 5, Y_YASLAN = 6,
-              Y_CEK = 7, Y_GERI = 8, Y_KONUM = 9;
-const char* Y_AD[] = {"YOK", "ARA", "OLC", "DON", "YAKLAS", "YERLESTI", "YASLAN", "CEK", "GERI", "KONUM"};
+              Y_CEK = 7, Y_GERI = 8, Y_KONUM = 9, Y_BIRAK = 10;
+const char* Y_AD[] = {"YOK", "ARA", "OLC", "DON", "YAKLAS", "YERLESTI", "YASLAN", "CEK", "GERI", "KONUM", "BIRAK"};
 
 // ---------------- Sabitler ----------------
 // Verici saniyede ~4 paket yollar; doğrudan gören alıcı bunların çoğunu, duvardan yansıyanı gören azını alır.
@@ -185,6 +185,12 @@ uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
 float yNisan = 0;          // derece: pine göre düzeltilmiş gidiş yönü
+// Değince bırakma: istasyona değdiği an motorların enerjisi kesilir, gövde kendi ağırlığıyla istasyona yaslanır.
+// Motorlar çalışırken dengede kalmaya çalışan robot, duvara değince kendini geriye atıyordu.
+const uint32_t Y_BIRAK_MS = 1200;    // bu kadar süre dayalı ve hareketsizse yerleşmiştir
+const float Y_BIRAK_ON = 14.0f;      // derece: öne bundan fazla yattıysa önünde istasyon yok, motorları geri aç
+const float Y_BIRAK_ARKA = -5.0f;    // derece: geriye düşüyorsa motorları geri aç
+uint8_t yDegSay = 0;
 uint32_t yPilMs = 0;
 uint8_t yPilSay = 0;
 float yBasEgim = 0;        // derece: istasyona bastırma eğimi, robot durdukça yavaşça artar
@@ -329,6 +335,7 @@ void yanasmaDurumu(uint8_t yeni) {
 
 void yanasmaIptal(const char* neden) {
   if (yDurum == Y_YOK) return;
+  if (yDurum == Y_BIRAK && durum == DENGE) motorEtkin(true);
   Log.printf("Yanasma iptal: %s\n", neden);
   yBitir();
 }
@@ -476,9 +483,53 @@ void yYaklasBasla() {
   yCarpMs = 0;
   yDuzMs = millis();
   ySapMs = 0;
+  yDegSay = 0;
   yYakHedef = yHedef;
   yEnIleri = yYol();
   yanasmaDurumu(Y_YAKLAS);
+}
+
+// Değdiği anı yakala (0.1 s): teker takılıp yavaşlar, gövde ise ataletle öne yatmaya devam eder.
+bool yYeniDegdi() {
+  float v = A.yn_yon * 0.5f * (vSol + vSag), egim = A.yn_yon * (aci - A.ofset), hedef = A.yn_yon * hedefAci;
+  bool d = ySeyir && v < 0.35f * A.yn_hiz && egim > 0.3f && egim > hedef + 0.5f && A.yn_yon * aciHizi > -4.0f;
+  yDegSay = d ? yDegSay + 1 : 0;
+  return yDegSay >= 4;
+}
+
+void yBirak() {
+  motorEtkin(false);
+  hedefHiz = hedefDonus = 0;
+  yCx = yPx; yCy = yPy;
+  yYasYol = yYol();
+  Log.printf("Istasyona degdi, motorlar birakildi (egim %+.1f).\n", A.yn_yon * (aci - A.ofset));
+  yanasmaDurumu(Y_BIRAK);
+}
+
+void yBirakAdimi(uint32_t t) {
+  float egim = A.yn_yon * (aci - A.ofset);
+  aIntegral = vIntegral = tIntegral = 0;
+  hedefHiz = hedefDonus = rampHiz = rampDonus = 0;
+  if (egim > Y_BIRAK_ON || egim < Y_BIRAK_ARKA) {   // dayanacak yer yok: dengeyi geri al
+    motorEtkin(true);
+    if (egim > 0) {
+      Log.println(F("Onu bos, motorlar geri acildi, yaklasmaya devam."));
+      yHedef = yRobotYonu();
+      yYaklasBasla();
+    } else yGeriBasla("istasyondan geriye dustu");
+    return;
+  }
+  bool durgun = fabsf(aciHizi) < 6.0f;
+  if (!durgun) yDurumMs = t;
+  if (t - yDurumMs < Y_BIRAK_MS) return;
+  bool olculur = yOlculur() && yKontakta();
+  motorDurdur();
+  yBitir();
+  durum = SARJDA;
+  yKopmaMs = yCikMs = 0;
+  ySarjOlculur = olculur;
+  yPilMs = t;
+  Log.printf("SARJDA: robot istasyona yaslandi (%.1f derece), motorlar kapali. Pil %.2f V.\n", egim, pilVoltaji());
 }
 
 // Yaklaşırken 50 Hz: robot yol alıyorken birden duruyorsa istasyona değmiştir. Beklemeden yaslanmaya geçilir,
@@ -896,6 +947,7 @@ void yanasmaAdimi() {
     if (yDurum == Y_YASLAN) yaslanAdimi(t);
     else if (yDurum == Y_CEK) yCekAdimi(t);
     else if (yDurum == Y_GERI) yGeriAdimi(t, yon);
+    else if (yDurum == Y_BIRAK) yBirakAdimi(t);
     else yKonumAdimi(t, yon);
     sonKomutMs = t;
     return;
@@ -984,7 +1036,9 @@ void yanasmaAdimi() {
       float yol = yYol();
       if (yDuz) {   // pinin karşısından dik gidiş: yön enkoderden tutulur, IR düzeltmesi yapılmaz
         hedefHiz = A.yn_yon * A.yn_hiz;
-        if (yCarpti(t)) { hedefHiz = 0; yaslanBasla(); }
+        bool c = yCarpti(t);
+        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { yBirak(); break; }
+        if (c) { hedefHiz = 0; yaslanBasla(); }
         else if (yYuzeUzaklik() < -0.08f) { yNorVar = yElVar = false; yGeriBasla("istasyon beklenen yerde degil"); }
         break;
       }
@@ -1011,7 +1065,11 @@ void yanasmaAdimi() {
         yHedef = yon;
         if (fabsf(yHedef - yYakHedef) > Y_SAPMA_MAX) { yYenidenOlc(yon, "sol ve sag esitlenemedi"); break; }
       }
-      if (A.yn_kapat > 0.5f && yCarpti(t)) { hedefHiz = 0; yaslanBasla(); break; }
+      if (A.yn_kapat > 0.5f) {
+        bool c = yCarpti(t);
+        if (A.yn_cek < 0.5f && yYeniDegdi()) { yBirak(); break; }
+        if (c) { hedefHiz = 0; yaslanBasla(); break; }
+      }
       if (yol - yYolBas > Y_YOL_MAX) { yanasmaIptal("en uzun yol gidildi, istasyona varilamadi"); break; }
       if (t - yDayanMs > Y_DAYANMA_MS) {
         if (yDayandi(t)) break;
@@ -1054,6 +1112,7 @@ void yaslanBasla() {
   yDayandiMi = false;
   yYasYon = yParSonYon = yon;
   yParMs = millis();
+  yDegSay = 0;
   yTuttu = false;
   Log.printf("Istasyona degdi (sapma %+.1f derece), %s.\n", sap, yParBitti ? "yaslaniyor" : "yaslanip yokluyor");
   yanasmaDurumu(Y_YASLAN);
@@ -1203,6 +1262,13 @@ void yaslanAdimi(uint32_t t) {
     yYasYol = yYol();
     yNor = yHedef; yNorVar = true;
     Log.printf("Istasyon yuzune dik yon bulundu (+-%.0f derece bosluk), %+.0f derece dondu.\n", fabsf(yHedef - yParA), yon - yYasYon);
+  }
+  // Çekme denemesi kapalıysa bekleme: istasyonun dibinde öne eğildiği ilk an motorları bırak
+  if (A.yn_cek < 0.5f) {
+    float v = A.yn_yon * 0.5f * (vSol + vSag);
+    bool d = egim > 1.0f && fabsf(v) < 0.15f && A.yn_yon * aciHizi > -4.0f && yYol() > yYasYol - 0.012f;
+    yDegSay = d ? yDegSay + 1 : 0;
+    if (yDegSay >= 5) { yBirak(); return; }
   }
   // Önünde istasyon yokken eğik duran robot hızlanır. Hem eğik hem hareketsizse gövdesi istasyona dayanıyordur.
   bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f;
