@@ -186,15 +186,15 @@ void kontrolAdimi() {
   }
 
   // Kaldırılma: robot havaya kaldırılınca tekerlekler boşta en yüksek hıza çıkar ama açı değişmez.
-  // Yerde dengede bu hıza (ikisi de > 4 tur/s, aynı yönde) 1 saniye boyunca çıkılmaz: motorları kes.
+  // Yerde dengede bu hıza (ikisi de > 3 tur/s, aynı yönde) 0.4 saniye boyunca çıkılmaz: motorları kes.
   static uint16_t hizliSure = 0;
-  bool ikisiHizli = fabsf(vSol) > 4.0f && fabsf(vSag) > 4.0f && (vSol > 0) == (vSag > 0);
+  bool ikisiHizli = fabsf(vSol) > 3.0f && fabsf(vSag) > 3.0f && (vSol > 0) == (vSag > 0);
   hizliSure = ikisiHizli ? hizliSure + 1 : 0;
-  if (hizliSure >= 200) {  // 200 x 5 ms = 1 s
+  if (hizliSure >= 80) {  // 80 x 5 ms = 0.4 s
     hizliSure = 0;
     motorDurdur();
     durum = DEVRIK;
-    Log.println(F("! Tekerlekler 1 s bosta en yuksek hizda: robot kaldirildi sayildi, motorlar kesildi."));
+    Log.println(F("! Tekerlekler 0.4 s cok hizli dondu (kaldirildi ya da kontrolden cikti), motorlar kesildi."));
     return;
   }
 
