@@ -185,6 +185,8 @@ uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
 float yNisan = 0;          // derece: pine göre düzeltilmiş gidiş yönü
+uint32_t yPilMs = 0;
+uint8_t yPilSay = 0;
 float yBasEgim = 0;        // derece: istasyona bastırma eğimi, robot durdukça yavaşça artar
 const float Y_BAS_HIZ = 0.08f;   // tur/s: bastırırken hedef hız, robot bundan hızlı gidemez
 bool yParGerek = false;    // pin ilk değişte tutmadı: sonraki değişte yüze dik yönü ölç
@@ -1206,7 +1208,8 @@ void yaslanAdimi(uint32_t t) {
   bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f;
   if (!durdu) yDurduMs = 0;
   else if (yDurduMs == 0) yDurduMs = t;
-  if (durdu && t - yDurduMs >= Y_DURDU_MS) {
+  bool cekDene = A.yn_cek > 0.5f && !yKontakta() && !yTuttu;
+  if (durdu && t - yDurduMs >= (cekDene || yKontakta() ? Y_DURDU_MS : 1000)) {
     yYasDeneme = 0;
     if (!yParBitti && !yKontakta()) {   // gerçekten dayandı: şimdi iki yana yokla
       yDayandiMi = true;
@@ -1215,7 +1218,7 @@ void yaslanAdimi(uint32_t t) {
       yDurduMs = 0;
       return;
     }
-    if (!yKontakta() && !yTuttu) {
+    if (cekDene) {
       // Gerilim yok: pin tutmuş ama ölçülemiyor olabilir. Çekerek dene.
       yCx = yPx; yCy = yPy;
       yCekYol = yYol();
@@ -1228,7 +1231,8 @@ void yaslanAdimi(uint32_t t) {
     durum = SARJDA;
     yKopmaMs = yCikMs = 0;
     ySarjOlculur = olculur;
-    Log.printf("SARJDA: pin tuttu, robot yaslandi (%.1f derece), motorlar kesildi. Ayirmak icin: cik\n", egim);
+    Log.printf("SARJDA: robot istasyona yaslandi (%.1f derece), motorlar kesildi. Pil %.2f V. Ayirmak icin: cik\n", egim, pilVoltaji());
+    yPilMs = t;
     if (!olculur) Log.println(F("Sarj gerilimi gorunmuyor, sarjin basladigini isiktan kontrol et."));
     return;
   }
@@ -1308,6 +1312,12 @@ void sarjModuAdimi() {
   if (durum != DENGE) yKalkMs = 0;
   if (durum != SARJDA) return;
   uint32_t t = millis();
+  // Pil gerilimi şarj başlayınca yükseliyor mu: pinin tuttuğunu buradan anlayabilmek için ilk 20 s kaydedilir
+  if (yPilMs && t - yPilMs >= 2000) {
+    yPilMs = t;
+    Log.printf("istasyonda pil %.2f V, sarj girisi %.2f V\n", pilVoltaji(), sarjVoltaji());
+    if (++yPilSay >= 10) { yPilMs = 0; yPilSay = 0; }
+  }
   if (fabsf(aci - A.ofset) > DEVRILME_ACISI) {
     durum = DEVRIK;
     Log.println(F("! Robot istasyondan devrildi."));
