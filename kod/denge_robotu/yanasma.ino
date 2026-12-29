@@ -218,7 +218,7 @@ uint8_t yPilSay = 0;
 const uint32_t Y_PIL_BAS_MS = 2000, Y_PIL_EN_AZ_MS = 3500, Y_PIL_SON_MS = 6000;
 const float Y_PIL_DOLU = 12.2f;      // V: dolu pil az yükselir, bunun üstünde bakılmaz
 const uint8_t Y_PIL_DENEME = 5;      // bu kadar denemede yükselmediyse istasyon beslemesizdir, robot dayalı kalır
-const float Y_PIL_KAY[] = {0.010f, -0.020f, 0.030f, -0.040f, 0.020f};   // m: yan alıcılar eşitken denenecek kaymalar (+ sola)
+const float Y_PIL_KAY[] = {-0.010f, 0.020f, -0.030f, 0.040f, -0.020f};   // m: yan alıcılar eşitken denenecek kaymalar (+ sola)
 float yPilRef = 0, yPilTop = 0, yPilYol = 0;   // yPilYol: yaklaşırken pilin yavaş ortalaması
 uint16_t yPilN = 0;
 const uint32_t Y_SUS_MS = 90000;     // istasyon susarsa dayalı beklenecek en uzun süre

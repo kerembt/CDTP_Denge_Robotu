@@ -1,7 +1,7 @@
 #include "imu.h"
 #include "config.h"
 #include "ayarlar.h"
-#include <Wire.h>
+#include <driver/gpio.h>
 #include <Preferences.h>
 
 static const uint8_t ADR = 0x68;           // AD0 boş -> 0x68
@@ -9,20 +9,94 @@ static const float GYRO_OLCEK = 65.5f;     // ±500 °/s
 static float gyroBiasX = 0.0f, gyroBiasY = 0.0f;  // derece/s, ham eksende
 static int16_t ham[7];
 
+// ---- I2C, pinler doğrudan sürülerek ----
+// ESP32'nin donanım I2C sürücüsü hatta bir parazit ya da anlık kopma olunca yaklaşık 1 s kilitleniyordu; bu sürede denge
+// döngüsü durup robot düşüyordu (30 Aralık, pinler çarpınca). Burada hiçbir adım beklemez: hata olursa okuma false
+// döner, hat 9 saat darbesiyle açılır ve 5 ms sonra yeniden okunur.
+static inline void sda(bool y) { gpio_set_level((gpio_num_t)PIN_SDA, y); }
+static inline void bek() { delayMicroseconds(5); }   // yaklaşık 100 kHz, uzun kablo için
+static bool scl(bool y) {
+  gpio_set_level((gpio_num_t)PIN_SCL, y);
+  if (y) {   // hat yükselmiyorsa (kısa devre, saat uzatma) en çok 200 us bekle
+    uint32_t t0 = micros();
+    while (!gpio_get_level((gpio_num_t)PIN_SCL)) if (micros() - t0 > 200) return false;
+  }
+  bek();
+  return true;
+}
+static void hatBaslat() {
+  gpio_config_t c = {};
+  c.pin_bit_mask = (1ULL << PIN_SDA) | (1ULL << PIN_SCL);
+  c.mode = GPIO_MODE_INPUT_OUTPUT_OD;
+  c.pull_up_en = GPIO_PULLUP_ENABLE;
+  gpio_config(&c);
+  sda(1);
+  scl(1);
+}
+static void dur_() { sda(0); bek(); scl(1); sda(1); bek(); }
+// Yarıda kalmış bir okumada sensör SDA'yı aşağıda tutar: bırakana kadar saat ver
+static void hatAc() {
+  sda(1);
+  for (uint8_t i = 0; i < 9; i++) { scl(0); if (!scl(1)) return; }
+  scl(0);
+  dur_();
+}
+static bool basla_() {
+  sda(1); bek();
+  if (!scl(1) || !gpio_get_level((gpio_num_t)PIN_SDA)) return false;
+  sda(0); bek();
+  scl(0);
+  return true;
+}
+static bool gonder(uint8_t b) {
+  for (uint8_t i = 0; i < 8; i++) {
+    sda(b & 0x80);
+    b <<= 1;
+    if (!scl(1)) return false;
+    scl(0);
+  }
+  sda(1);
+  if (!scl(1)) return false;
+  bool onay = !gpio_get_level((gpio_num_t)PIN_SDA);
+  scl(0);
+  return onay;
+}
+static bool al(uint8_t& b, bool devam) {
+  b = 0;
+  sda(1);
+  for (uint8_t i = 0; i < 8; i++) {
+    if (!scl(1)) return false;
+    b = (b << 1) | gpio_get_level((gpio_num_t)PIN_SDA);
+    scl(0);
+  }
+  sda(!devam);
+  if (!scl(1)) return false;
+  scl(0);
+  sda(1);
+  return true;
+}
+static bool sonuc(bool tamam) {
+  if (tamam) dur_(); else hatAc();
+  return tamam;
+}
+
 static bool yaz(uint8_t reg, uint8_t deger) {
-  Wire.beginTransmission(ADR);
-  Wire.write(reg);
-  Wire.write(deger);
-  return Wire.endTransmission() == 0;
+  return sonuc(basla_() && gonder(ADR << 1) && gonder(reg) && gonder(deger));
 }
 
 static bool oku(uint8_t reg, uint8_t* buf, int n) {
-  Wire.beginTransmission(ADR);
-  Wire.write(reg);
-  if (Wire.endTransmission(false) != 0) return false;
-  if (Wire.requestFrom((int)ADR, n) != n) return false;
-  for (int i = 0; i < n; i++) buf[i] = Wire.read();
-  return true;
+  bool t = basla_() && gonder(ADR << 1) && gonder(reg) && basla_() && gonder((ADR << 1) | 1);
+  for (int i = 0; t && i < n; i++) t = al(buf[i], i < n - 1);
+  return sonuc(t);
+}
+
+static bool ayarla() {
+  bool ok = yaz(0x6B, 0x01);           // uyan, saat: gyro X PLL
+  ok &= yaz(0x19, 4);                  // örnekleme: 1 kHz / (1+4) = 200 Hz
+  ok &= yaz(0x1A, 3);                  // alçak geçiren filtre ~44 Hz
+  ok &= yaz(0x1B, 0x08);               // gyro ±500 °/s
+  ok &= yaz(0x1C, 0x08);               // ivme ±4 g
+  return ok;
 }
 
 uint8_t imuKimlik() {
@@ -32,17 +106,12 @@ uint8_t imuKimlik() {
 }
 
 bool imuBaslat() {
-  Wire.begin(PIN_SDA, PIN_SCL);
-  Wire.setTimeOut(5);        // ms: takılan bir okuma denge döngüsünü 50 ms bekletmesin
-  Wire.setClock(100000);  // uzun kablo icin 100 kHz (Kerem robotu)
+  hatBaslat();
+  hatAc();
   delay(20);
   if (!yaz(0x6B, 0x80)) return false;  // reset
   delay(100);
-  bool ok = yaz(0x6B, 0x01);           // uyan, saat: gyro X PLL
-  ok &= yaz(0x19, 4);                  // örnekleme: 1 kHz / (1+4) = 200 Hz
-  ok &= yaz(0x1A, 3);                  // alçak geçiren filtre ~44 Hz
-  ok &= yaz(0x1B, 0x08);               // gyro ±500 °/s
-  ok &= yaz(0x1C, 0x08);               // ivme ±4 g
+  bool ok = ayarla();
   delay(50);
   return ok && imuKimlik() != 0;
 }
@@ -50,7 +119,11 @@ bool imuBaslat() {
 static bool hamOku() {
   uint8_t b[14];
   if (!oku(0x3B, b, 14)) return false;
-  for (int i = 0; i < 7; i++) ham[i] = (int16_t)((b[2 * i] << 8) | b[2 * i + 1]);
+  int16_t h[7];
+  for (int i = 0; i < 7; i++) h[i] = (int16_t)((b[2 * i] << 8) | b[2 * i + 1]);
+  // Beslemesi bir an kesilen sensör uykuda ve sıfır verir, hat havada kalınca hep -1 okunur: ayarları yeniden yaz
+  if ((h[0] == 0 && h[1] == 0 && h[2] == 0) || (h[0] == -1 && h[1] == -1 && h[2] == -1)) { ayarla(); return false; }
+  for (int i = 0; i < 7; i++) ham[i] = h[i];
   return true;
 }
 
@@ -160,8 +233,7 @@ void imuSonHam(int16_t out[7]) {
 void i2cTara(Stream& s) {
   int bulunan = 0;
   for (uint8_t a = 1; a < 127; a++) {
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0) {
+    if (sonuc(basla_() && gonder(a << 1))) {
       s.printf("  0x%02X bulundu%s\n", a, a == 0x68 ? " (MPU6050)" : "");
       bulunan++;
     }

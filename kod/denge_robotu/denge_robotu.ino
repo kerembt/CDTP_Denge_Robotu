@@ -146,9 +146,9 @@ void loop() {
 void kontrolAdimi() {
   float ivmeAci, hiz;
   // Tek tük I2C hatalarında (motor açılırken gürültü) dengeyi bozma: son motor komutu 5 ms daha sürer.
-  // Arka arkaya IMU_HATA_SINIRI okuma (10 x 5 ms = 50 ms) kaçarsa motorlar kesilir.
+  // Arka arkaya IMU_HATA_SINIRI okuma (20 x 5 ms = 100 ms) kaçarsa motorlar kesilir.
   static uint8_t ardisikHata = 0;
-  const uint8_t IMU_HATA_SINIRI = 10;
+  const uint8_t IMU_HATA_SINIRI = 20;
   if (!imuVar || !imuOku(ivmeAci, hiz)) {
     imuHata++;
     if (ardisikHata < 255) ardisikHata++;
