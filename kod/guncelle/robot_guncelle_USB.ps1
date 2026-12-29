@@ -1,0 +1,56 @@
+# CDTP robotu USB ile yukleme: kartin kendi yukleme modunu ve Arduino IDE'nin esptool programini kullanir.
+# Yalniz yazilim bolumu yazilir. Robotun kayitli ayarlari (kp, kd, ofset, yn_yon...) silinmez.
+$ErrorActionPreference = "Continue"
+
+$kart = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '(CP210|CH340|CH910).*\((COM\d+)\)' })
+if ($kart.Count -ne 1) {
+  Write-Output ("GUNCELLEME YAPILMADI: USB kart sayisi {0}. Yalniz robotun USB kablosu takili olmali." -f $kart.Count)
+  $kart | ForEach-Object { Write-Output $_.Name }
+  exit 1
+}
+$null = $kart[0].Name -match '\((COM\d+)\)'
+$port = $Matches[1]
+
+$bin = Get-ChildItem -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "denge_robotu\build") -Recurse -Filter "denge_robotu.ino.bin" -ErrorAction SilentlyContinue |
+       Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$sec = Join-Path $PSScriptRoot "boot_app0.bin"
+$arac = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Arduino15\packages\esp32\tools\esptool_py") -Recurse -Filter "esptool.exe" -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $bin)  { Write-Output "GUNCELLEME YAPILMADI: yazilim dosyasi (denge_robotu.ino.bin) bulunamadi."; exit 1 }
+if (-not (Test-Path $sec)) { Write-Output "GUNCELLEME YAPILMADI: boot_app0.bin bulunamadi."; exit 1 }
+if (-not $arac) { Write-Output "GUNCELLEME YAPILMADI: esptool.exe bulunamadi (Arduino IDE'de esp32 paketi kurulu olmali)."; exit 1 }
+
+Write-Output ("Dosya : {0}" -f $bin.FullName)
+Write-Output ("Tarih : {0}   Boyut: {1:N0} bayt   MD5: {2}" -f $bin.LastWriteTime, $bin.Length, (Get-FileHash -Algorithm MD5 $bin.FullName).Hash.ToLower())
+Write-Output ("Port  : {0}" -f $port)
+Write-Output ("Arac  : {0}" -f $arac.FullName)
+Write-Output ""
+Write-Output "Yaziliyor, yaklasik 2 dakika. 'Connecting....' yazisinda takilirsa ESP32 uzerindeki BOOT tusuna basili tut."
+
+$surum = (& $arac.FullName version 2>&1 | Out-String)
+$komut = "write_flash"
+if ($surum -match 'v([5-9]|\d\d)\.') { $komut = "write-flash" }
+& $arac.FullName --chip esp32 --port $port --baud 115200 $komut 0xe000 $sec 0x10000 $bin.FullName 2>&1 |
+  ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\s*Writing at .*(\d\d?|\d\.\d) ?%' -or $_ -match '\b[05]0(\.0)? ?%' }
+if ($LASTEXITCODE -ne 0) {
+  Write-Output ("GUNCELLEME YAPILMADI: esptool hata kodu {0}. Arduino IDE seri ekrani aciksa kapat, tekrar dene." -f $LASTEXITCODE)
+  exit 1
+}
+Write-Output ""
+Write-Output "BASARILI, yazilim yuklendi. Robot 15 saniye yatik ve hareketsiz kalsin, durumu okunuyor..."
+
+try {
+  $sp = New-Object System.IO.Ports.SerialPort $port, 115200, 'None', 8, 'One'
+  $sp.DtrEnable = $false
+  $sp.RtsEnable = $false
+  $sp.Open()
+  Start-Sleep -Seconds 15
+  $sp.Write("durum`n")
+  Start-Sleep -Seconds 2
+  $sp.Write("liste`n")
+  Start-Sleep -Seconds 3
+  Write-Output $sp.ReadExisting()
+}
+catch { Write-Output ("Durum okunamadi: {0}" -f $_.Exception.Message) }
+finally { if ($sp -and $sp.IsOpen) { $sp.Close() } }
+Write-Output "ISLEM BITTI"

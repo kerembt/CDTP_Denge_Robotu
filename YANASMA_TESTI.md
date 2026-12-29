@@ -30,7 +30,7 @@ Eldiven açıkken de yanaşır. Eldivenin DUR'u yok sayılır, 0,5 saniye süren
 6. Upload'a basın. "Connecting..." yazınca gelmezse ESP32 üzerindeki BOOT tuşuna basılı tutun.
 7. Yükleme bitince Serial Monitor'ü 115200 baud ile açın, `liste` yazın. kp 0.16, kd 0.003, enk_tur 1312, teker_cap 0.065 görünmeli. Farklıysa `kod/robot_ayarlari_GUNCEL.txt` içindeki değerleri `set <ad> <deger>` ile girip `kaydet` yazın. Bu sürümde varsayılan değerler de bizim robotunkiyle aynı yapıldı.
 
-Kablosuz yükleme de mümkün (`kod/guncelle/robot_guncelle_COM11.bat`), ama robotun Bluetooth'u o bilgisayarla eşleşmiş olmalı. USB daha kolay.
+Derlenmiş dosya hazırsa (Arduino IDE'de Sketch, Export Compiled Binary) USB için `kod/guncelle/robot_guncelle_USB.bat` dosyasına çift tıklamak yeter, portu kendisi bulur. Kablosuz yükleme de mümkün (`robot_guncelle.bat COMx`), ama robotun Bluetooth'u o bilgisayarla eşleşmiş olmalı.
 
 ## 3. Test sırası
 
