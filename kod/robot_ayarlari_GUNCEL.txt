@@ -1,9 +1,9 @@
-Robotta kayitli ayarlar (29.12.2026 17:49, yazilim derleme tarihi: 29.12.2026 17:21, Bluetooth adi denge_43)
+Robotta kayitli ayarlar (29.12.2026 18:06, yazilim derleme tarihi: 29.12.2026 17:21, Bluetooth adi denge_43)
 Robot sifirlanirsa seri ekrandan "set <ad> <deger>" ile tek tek girip "kaydet" yaz.
 
 kp 0.16
 ki 0
-kd 0.003
+kd 0.002
 vkp 3
 vki 0.6
 vff 0
@@ -12,10 +12,10 @@ tki 0.4
 alfa 0.98
 ofset 0.13422
 max_egim 10
-olu_sol 0.065
-olu_sag 0.1
-olu_sol_g 0.085
-olu_sag_g 0.12
+olu_sol 0.045
+olu_sag 0.07
+olu_sol_g 0.058
+olu_sag_g 0.083
 enk_tur 1312
 teker_cap 0.065
 iz 0.24
@@ -26,4 +26,11 @@ sag_motor_yon 1
 sol_enk_yon -1
 sag_enk_yon 1
 
-Olu bolge degerleri salinim azalsin diye 29.12.2026'da buyutuldu. Onceki degerler: olu_sol 0.02, olu_sag 0.031, olu_sol_g 0.026, olu_sag_g 0.037
+yn_yon -1
+yn_ters -1
+yn_v7 0
+yn_kapat 0
+yn_oto 0
+
+Denge: kd 0.003 ve buyuk olu bolge (0.065, 0.1, 0.085, 0.12) saniyede 3 kez titretiyordu, kd 0.005 daha da artirdi. Yukaridaki degerlerle titreme kesildi.
+Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_kapat ve yn_oto deneme bitince 1 ve 8 yapilacak.

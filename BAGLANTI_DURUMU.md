@@ -273,7 +273,8 @@ Hâlâ eksik: acil stop (elektrikçi takacak), pil ölçüm bölücüsü (pil 0.
 - Bluetooth adı `denge_43` oldu. Telefon kumandasının yayını da aynı adı kullanıyor, önceden ayrı bir `CDTP-ROBOT` cihazı görünüyordu.
 - Ad değişince bilgisayarda eski kayıtlar (CDTP_Denge, CDTP_Denge_GR43, CDTP-ROBOT) kaldırılıp `denge_43` yeniden eşleştirilmeli. Kerem'in bilgisayarında port COM10 (Bluetooth) ve COM7 (USB).
 - Yükleme USB ile `kod/guncelle/robot_guncelle_USB.bat` üzerinden yapılır, portu kendisi bulur, robotun kayıtlı ayarları silinmez. Bağlantı testi için `kod/guncelle/bluetooth_test.bat` (yalnız durum okur, motor çalıştırmaz).
-- Salınımı azaltmak için ölü bölge değerleri büyütüldü ve robota kaydedildi: olu_sol 0.065, olu_sag 0.10, olu_sol_g 0.085, olu_sag_g 0.12. Önceki değerler: 0.02, 0.031, 0.026, 0.037.
+- Denge ayarı (robota kaydedildi): kd 0.002, olu_sol 0.045, olu_sag 0.07, olu_sol_g 0.058, olu_sag_g 0.083. Daha büyük kd ya da ölü bölge titreme yapıyor.
+- Yanaşma: robot istasyonu gören tarafın tersine dönüyordu, `yn_ters` -1 yapıldı. Kenar yöntemiyle (`yn_v7` 0) istasyonun yönünü ölçtü ve 0,67 m ilerledi, sonra sinyal kesildi.
 - Kopmaları azaltmak için telefon yayını seyreltildi ve seri portun yayın gücü artırıldı.
 - `durum` artık kartın ne kadar süredir açık olduğunu, neden açıldığını ve kaç kez Bluetooth kopması olduğunu yazıyor. "BESLEME GERILIMI DUSTU" yazarsa sorun Bluetooth değil, kartın beslemesidir.
 - Hâlâ kopuyorsa robotun Wi-Fi ağına bağlı telefonlar ayrılmalı. O da yetmezse `config.h` içinde `WIFI_IZLEME_ACIK = false` denenebilir (mobil uygulama o sürede bağlanamaz).
