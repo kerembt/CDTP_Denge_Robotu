@@ -64,6 +64,10 @@ Command eldivenKomut() {
     if (k == Command::Forward) return Command::Backward;
     if (k == Command::Backward) return Command::Forward;
   }
+  if (A.el_ters > 1.5f) {
+    if (k == Command::Left) return Command::Right;
+    if (k == Command::Right) return Command::Left;
+  }
   return k;
 }
 
