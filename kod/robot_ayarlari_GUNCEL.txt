@@ -34,6 +34,7 @@ yn_oto 5
 yn_ara 0.22
 yn_hiz 0.2
 yn_yasla 2
+yn_kay 0.025
 
 Denge (hazne ve kutu ustundeyken olculdu): sallanma +-0.17 derece. kp 0.19 titretiyor, 0.14 en sakin. Haznesiz eski degerler: kp 0.16, ofset 0.13422, olu 0.045 0.07 0.058 0.083.
 Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_yon -1 iken robot istasyondan uzaklasti, 1 yapildi.

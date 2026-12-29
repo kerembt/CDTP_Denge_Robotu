@@ -184,6 +184,7 @@ float yYasYon = 0, yParSonYon = 0, yCekYol = 0;
 uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
+float yNisan = 0;          // derece: pine göre düzeltilmiş gidiş yönü
 float yBasEgim = 0;        // derece: istasyona bastırma eğimi, robot durdukça yavaşça artar
 const float Y_BAS_HIZ = 0.08f;   // tur/s: bastırırken hedef hız, robot bundan hızlı gidemez
 bool yParGerek = false;    // pin ilk değişte tutmadı: sonraki değişte yüze dik yönü ölç
@@ -437,12 +438,15 @@ void yOlcumBitti(float birakma) {
     yEksenYaz(fark);
     yHedef = yKalYon;
   } else {
+    // Pin yana kaçıksa verici yerine onun yanına nişan al (istasyon ölçüm yerinden yaklaşık 30 cm önde)
     yHedef = orta + yEksen;
+    yNisan = yHedef - atan2f(A.yn_kay, 0.30f) * 180.0f / PI;
   }
   Log.printf("Olcum: ortak gorus %.0f derece, orta %+.1f, eksen %+.1f, hedefe %+.1f derece\n", yGenis, orta, yEksen,
              yHedef - yRobotYonu());
   yDuzeltme = 0;
   if (!yKalibre && yNorVar && yPinHesapla(yHedef)) { yKonumBasla(); return; }
+  if (!yKalibre) yHedef = yNisan;
   yanasmaDurumu(Y_DON);
 }
 
@@ -997,7 +1001,9 @@ void yanasmaAdimi() {
       // Bir yan 0.6 s paket almadıysa istasyon öbür yandadır: yavaşlayıp ikisi de görene kadar o yana dön
       hedefHiz = A.yn_yon * A.yn_hiz;
       bool sg = yanMs[0][0] && t - yanMs[0][0] < 600, gg = yanMs[1][0] && t - yanMs[1][0] < 600;
-      if (ortak && sg != gg && t - yDurumMs > 1200) {
+      // Nişan bilerek yana kaydırıldıysa dibe yaklaşınca o yandaki alıcının görmemesi normaldir, düzeltme yapma
+      bool beklenen = (A.yn_kay > 0.004f && sg && !gg) || (A.yn_kay < -0.004f && gg && !sg);
+      if (ortak && sg != gg && t - yDurumMs > 1200 && !(beklenen && yol - yYolBas > 0.10f)) {
         hedefHiz *= 0.6f;
         hedefDonus = yDereceden(sg ? 7.0f : -7.0f);
         yHedef = yon;
@@ -1066,7 +1072,7 @@ float yYuzeUzaklik() { float n = yNor * PI / 180.0f; return (yCx - yPx) * cosf(n
 bool yPinHesapla(float yon) {
   float b = remainderf(yon - yNor, 360.0f), d = yYuzeUzaklik() + Y_ON;
   if (fabsf(b) > 55.0f || d < 0.10f) return false;
-  yEl = yYanKonum() + d * tanf(b * PI / 180.0f);
+  yEl = yYanKonum() + d * tanf(b * PI / 180.0f) - A.yn_yon * A.yn_kay;
   yElVar = true;
   yDesenNo = 0;
   Log.printf("Pin yeri: %+.1f cm yanda, %.0f cm onde\n", 100.0f * (yEl - yYanKonum()), 100.0f * d);
@@ -1142,7 +1148,7 @@ void yKonumAdimi(uint32_t t, float yon) {
 void yCekAdimi(uint32_t t) {
   float geri = yCekYol - yYol();
   hedefHiz = hedefDonus = 0;
-  if (geri > Y_CEK_YOL) {
+  if (geri > Y_CEK_YOL || (t - yDurumMs >= Y_CEK_MS && geri > 0.006f)) {
     if (!yNorVar && !yParGerek) {   // ilk değiş: hemen yeniden değip istasyonun yüzüne dik yönü ölç
       yParGerek = true;
       Log.println(F("Pin tutmadi, yeniden degip yonu olcecek."));

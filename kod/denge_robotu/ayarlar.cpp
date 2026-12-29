@@ -49,6 +49,7 @@ static const AyarTanim TABLO[] = {
   {"yn_v7", &A.yn_v7, 1.0f, "yanasma yontemi: 1 V7 (360 tarama), olmazsa kenar; 0 yalniz kenar"},
   {"yn_kapat", &A.yn_kapat, 1.0f, "yanasma: 1 yerlesince istasyona yaslan ve motorlari kes, 0 dengede bekle"},
   {"yn_yasla", &A.yn_yasla, 3.0f, "yanasma: motorlar kesilmeden once istasyona egilme (derece)"},
+  {"yn_kay", &A.yn_kay, 0.025f, "yanasma: pin alicinin ortasinda degilse yana kayma (m, + saga)"},
   {"yn_oto", &A.yn_oto, 0.0f, "yanasma: IR varken bu kadar s hareketsiz kalinca kendi baslar (0 kapali)"},
   {"imu_eksen", &A.imu_eksen, 1.0f, "ileri bakan IMU ekseni (0: X, 1: Y)"},
   {"imu_yon", &A.imu_yon, 1.0f, "one egilince aci + olmali (+1/-1)"},
