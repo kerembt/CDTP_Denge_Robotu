@@ -26,11 +26,11 @@ sag_motor_yon 1
 sol_enk_yon -1
 sag_enk_yon 1
 
-yn_yon -1
+yn_yon 1
 yn_ters -1
 yn_v7 0
 yn_kapat 0
-yn_oto 0
+yn_oto 8
 
 Denge: kd 0.003 ve buyuk olu bolge (0.065, 0.1, 0.085, 0.12) saniyede 3 kez titretiyordu, kd 0.005 daha da artirdi. Yukaridaki degerlerle titreme kesildi.
-Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_kapat ve yn_oto deneme bitince 1 ve 8 yapilacak.
+Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_yon -1 iken robot istasyondan uzaklasti, 1 yapildi. yn_kapat deneme bitince 1 yapilacak.
