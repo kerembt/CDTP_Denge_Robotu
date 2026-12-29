@@ -153,12 +153,20 @@ bool yEksenOkundu = false;
 const float Y_DEGME_V = 2.0f;        // V: kısa dokunuş (süzgeçli ölçüm tam 5 V'a çıkamadan kopabilir)
 const uint32_t Y_YASLAN_MS = 1500;   // hedef eğime bu sürede gidilir
 const uint32_t Y_DURDU_MS = 600;     // eğik ve hareketsiz bu kadar kalırsa istasyona dayanmıştır
+const uint32_t Y_DURDU_KONTAKSIZ_MS = 1500;  // şarj gerilimi görünmüyorsa daha uzun bekle
+// Çarpma algılama: şarj ölçümü olmasa da robot, ilerlerken hızının kesilmesinden istasyona değdiğini anlar.
+const uint32_t Y_CARPMA_MS = 400;    // hız bu kadar süre düşük kalırsa istasyona değmiştir
+const uint32_t Y_DUZELT_MS = 1500;   // ilerlerken iki yön düzeltmesi arası
+const float Y_SAPMA_MAX = 15.0f;     // derece: ilerlerken toplam düzeltme bundan büyükse yeniden ölç
+float yHizOrt = 0, yYakHedef = 0;
+bool ySeyir = false;
+uint32_t yCarpMs = 0, yDuzMs = 0;
 const uint32_t Y_YASLAN_MAX_MS = 5000;
 const float Y_YASLAN_YOL = 0.06f;    // m: eğilirken bundan fazla giderse önünde istasyon yok
 const uint8_t Y_YASLAN_DENEME = 4;
 uint8_t yYasDeneme = 0;
 uint32_t yDurduMs = 0;
-float yYasYol = 0;
+float yYasYol = 0, yYasSonYol = 0;
 const uint32_t Y_KALK_MS = 1000;     // istasyondan kalkarken doğrulma süresi
 float yYasBas = 0;                   // yaslanma ya da kalkma başındaki eğim, derece
 uint32_t yKalkMs = 0;                // 0 değilse robot istasyondan kalkıyor
@@ -408,8 +416,8 @@ void yOlcumBitti(float birakma) {
 bool yDayandi(uint32_t t) {
   float beklenen = A.yn_hiz * PI * A.teker_cap * (t - yDayanMs) / 1000.0f;
   if (yYol() - yDayanYol >= 0.25f * beklenen) return false;
-  // Şarj ölçümü yoksa kontağı bilemeyiz ama dayandığımızı biliyoruz: yaslanıp motorları kes
-  if (A.yn_kapat > 0.5f && !yKalibre && !yOlculur()) { yaslanBasla(); return true; }
+  // Kontak görünmese de dayandığımızı biliyoruz: yaslanıp motorları kes
+  if (A.yn_kapat > 0.5f && !yKalibre) { yaslanBasla(); return true; }
   yanasmaIptal(yKontakGuvenilir ? "istasyona dayandi, ilerleyemiyor. Sarj gerilimi yok, kontaklari kontrol et"
                                 : "istasyona dayandi, durdu. Sarj olculemiyor, isiktan kontrol et");
   hareketIptal();   // itmeye devam etmesin, olduğu yerde dengede kalsın
@@ -423,7 +431,22 @@ void yYaklasBasla() {
   yPencereMs = millis();
   yDayanMs = millis();
   yDayanYol = yYol();
+  yHizOrt = 0;
+  ySeyir = false;
+  yCarpMs = 0;
+  yDuzMs = millis();
+  yYakHedef = yHedef;
   yanasmaDurumu(Y_YAKLAS);
+}
+
+// Yaklaşırken 50 Hz: robot yol alıyorken birden duruyorsa istasyona değmiştir. Beklemeden yaslanmaya geçilir,
+// yoksa pinler tutmuşken itmeye devam eden motorlar gövdeyi geriye devirir.
+bool yCarpti(uint32_t t) {
+  yHizOrt += 0.06f * (A.yn_yon * 0.5f * (vSol + vSag) - yHizOrt);   // yaklaşık 0.3 s ortalama
+  if (yHizOrt > 0.6f * A.yn_hiz) ySeyir = true;
+  if (!ySeyir || yHizOrt > 0.2f * A.yn_hiz) { yCarpMs = 0; return false; }
+  if (yCarpMs == 0) yCarpMs = t;
+  return t - yCarpMs >= Y_CARPMA_MS;
 }
 
 // Yeniden ölçüme dön; çok tekrarlandıysa bırak
@@ -917,8 +940,14 @@ void yanasmaAdimi() {
       }
       if (yOturmaMs) { yOturmaMs = 0; yDayanMs = t; yDayanYol = yol; }   // sinyal geri geldi
       bool ortak = fabsf(yEksen) < 0.5f * yGenis - 4.0f;
-      if (ortak && taraf != 0) { yDuzelt(taraf, yon); break; }
+      // Yön düzeltmesi ilerlerken yapılır: istasyonun dibinde durup dönmek pinlere yandan yük bindiriyordu
+      if (ortak && taraf != 0 && t - yDuzMs > Y_DUZELT_MS) {
+        yDuzMs = t;
+        yHedef += taraf * Y_DUZELT;
+        if (fabsf(yHedef - yYakHedef) > Y_SAPMA_MAX) { yYenidenOlc(yon, "sol ve sag esitlenemedi"); break; }
+      }
       hedefHiz = A.yn_yon * A.yn_hiz;
+      if (A.yn_kapat > 0.5f && yCarpti(t)) { hedefHiz = 0; yaslanBasla(); break; }
       if (yol - yYolBas > Y_YOL_MAX) { yanasmaIptal("en uzun yol gidildi, istasyona varilamadi"); break; }
       if (t - yDayanMs > Y_DAYANMA_MS) {
         if (yDayandi(t)) break;
@@ -957,30 +986,31 @@ void yaslanBasla() {
 void yaslanAdimi(uint32_t t) {
   float egim = (aci - A.ofset) * A.yn_yon;   // + ise istasyona doğru
   // Önünde istasyon yokken eğik duran robot hızlanır. Hem eğik hem hareketsizse gövdesi istasyona dayanıyordur.
-  bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f && (yKontakta() || !yOlculur());
+  // Bu yüzden şarj gerilimi görünmese de (bölücü takılı değil, pin tam oturmadı) biraz daha bekleyip motorlar kesilir.
+  bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f;
   if (!durdu) yDurduMs = 0;
   else if (yDurduMs == 0) yDurduMs = t;
-  if (durdu && t - yDurduMs >= Y_DURDU_MS) {
-    bool olculur = yOlculur();
+  if (durdu && t - yDurduMs >= (yKontakta() ? Y_DURDU_MS : Y_DURDU_KONTAKSIZ_MS)) {
+    bool olculur = yOlculur() && yKontakta();
     motorDurdur();
     yBitir();
     durum = SARJDA;
     yKopmaMs = yCikMs = 0;
     ySarjOlculur = olculur;
     Log.printf("SARJDA: robot istasyona yaslandi (%.1f derece), motorlar kesildi. Ayirmak icin: cik\n", egim);
-    if (!olculur) Log.println(F("Sarj olculemiyor, sarjin basladigini isiktan kontrol et."));
+    if (!olculur) Log.println(F("Sarj gerilimi gorunmuyor, sarjin basladigini isiktan kontrol et."));
     return;
   }
   if (yYol() - yYasYol < Y_YASLAN_YOL && t - yDurumMs < Y_YASLAN_MAX_MS) return;
+  if (yYol() - yYasSonYol > 0.10f) yYasDeneme = 0;   // arada ilerlediyse yanlış alarmdı, sayma
+  yYasSonYol = yYol();
   if (++yYasDeneme >= Y_YASLAN_DENEME) {
     yanasmaIptal("istasyona yaslanamadi, motorlar kesilmedi. Dengede bekliyor");
     return;
   }
   Log.println(F("Yaslanamadi, tekrar yaklasiyor."));
   yHedef = yRobotYonu();
-  yDayanMs = t;
-  yDayanYol = yYol();
-  yanasmaDurumu(Y_YAKLAS);
+  yYaklasBasla();
 }
 
 // disDongu() içinden: yaslanırken ve istasyondan kalkarken hedef eğimi belirler
@@ -1033,6 +1063,7 @@ void sarjModuAdimi() {
     Log.println(F("! Robot istasyondan devrildi."));
     return;
   }
+  if (sarjda() && yKontakGuvenilir) ySarjOlculur = true;   // pinler sonradan oturduysa kopmayı izlemeye başla
   if (sarjda() || !ySarjOlculur) yKopmaMs = 0;
   else if (yKopmaMs == 0) yKopmaMs = t;
   else if (t - yKopmaMs > 1500) {

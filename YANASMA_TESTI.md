@@ -69,3 +69,11 @@ Hepsi `set <ad> <deger>` ile değişir, `kaydet` ile kalıcı olur.
 ## 5. Sonuçları bildirin
 
 Seri ekrandaki "yanas ..." satırlarını kopyalayıp Kerem'e gönderin. `durum` yazınca çıkan yazılım derleme tarihini de ekleyin. Özellikle robot hangi durumda takıldı, paket sayıları ne kadardı, kontakta "evet" oldu mu.
+
+## 29.12.2026: istasyona oturma
+
+- İlk başarılı yanaşma: robot istasyonu buldu, ortasına döndü, 0,51 m gidip pogo pinlere değdi. Motor kesme kapalı olduğu için itmeye devam edip geriye devrildi.
+- Ayarlar: `yn_yon` 1, `yn_ters` -1, `yn_v7` 0, `yn_hiz` 0.15, `yn_kapat` 1, `yn_yasla` 3, `yn_oto` 8. Alıcıların arasındaki siyah perde kalacak.
+- Yazılım artık şarj gerilimini görmese de (VP bölücüsü takılı değilken) ilerlerken durduğunu fark edip istasyona 3 derece yaslanıyor, 1,5 saniye hareketsiz kalınca motorları kesiyor. Gerilim görünüyorsa 0,6 saniye bekliyor.
+- Yön düzeltmesi durmadan, ilerlerken yapılıyor.
+- Fizik modelinde temas noktası teker ekseninden 10 cm yukarıdayken 100 denemenin 99'unda oturdu, hiç devrilmedi. 6 cm'de sık sık, 3 cm ve altında her seferinde devrildi. Robotta denenmedi.
