@@ -156,7 +156,7 @@ const uint32_t Y_YASLAN_MS = 1500;   // hedef eğime bu sürede gidilir
 const uint32_t Y_DURDU_MS = 600;     // eğik ve hareketsiz bu kadar kalırsa istasyona dayanmıştır
 const uint32_t Y_DURDU_KONTAKSIZ_MS = 1500;  // şarj gerilimi görünmüyorsa daha uzun bekle
 // Çarpma algılama: şarj ölçümü olmasa da robot, ilerlerken hızının kesilmesinden istasyona değdiğini anlar.
-const uint32_t Y_CARPMA_MS = 400;    // hız bu kadar süre düşük kalırsa istasyona değmiştir
+const uint32_t Y_CARPMA_MS = 700;    // hız bu kadar süre düşük kalırsa istasyona değmiştir
 const uint32_t Y_DUZELT_MS = 1500;   // ilerlerken iki yön düzeltmesi arası
 const float Y_SAPMA_MAX = 15.0f;     // derece: ilerlerken toplam düzeltme bundan büyükse yeniden ölç
 float yHizOrt = 0, yYakHedef = 0;
@@ -184,10 +184,11 @@ int8_t yParYon = 0;
 float yYasYon = 0, yParSonYon = 0, yCekYol = 0;
 uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
+bool yDayandiMi = false;   // yaslanınca gövdenin gerçekten durduğu görüldü
 float yParA = 0;
 uint8_t yOturDeneme = 0, yDesenNo = 0, yKonAdim = 0;
 const uint32_t Y_YASLAN_MAX_MS = 5000;
-const float Y_YASLAN_YOL = 0.06f;    // m: eğilirken bundan fazla giderse önünde istasyon yok
+const float Y_YASLAN_YOL = 0.04f;    // m: eğilirken bundan fazla giderse önünde istasyon yok
 const uint8_t Y_YASLAN_DENEME = 4;
 uint8_t yYasDeneme = 0;
 uint32_t yDurduMs = 0;
@@ -918,7 +919,8 @@ void yanasmaAdimi() {
         yanasmaDurumu(Y_OLC);
       } else {
         yOturmaMs = 0;
-        hedefDonus = yYon * yavas * 2.0f;   // hiç sinyal yok: daha hızlı dön
+        // Hiç sinyal yoksa hızlı dön. Yalnız orta alıcı görüyorsa yavaş dön, yoksa yan alıcı istasyonu kaçırıyor.
+        hedefDonus = yYon * yavas * (yanGorur[Y_ORTA] || yOrta > 0.5f ? 1.0f : 2.0f);
         if (fabsf(yon - yAraBas) > Y_ARAMA_MAX) {
           // Bir tur döndük, güçlü sinyal yok: haritadaki en güçlü yönü dene
           float h;
@@ -1032,10 +1034,11 @@ void yaslanBasla() {
   yParYon = sap >= 0 ? 1 : -1;
   yParBitti = yDurum != Y_YAKLAS || yKontakta() || yNorVar;
   yParFaz = yParSay = 0;
+  yDayandiMi = false;
   yYasYon = yParSonYon = yon;
   yParMs = millis();
   yTuttu = false;
-  Log.printf("Istasyona degdi (sapma %+.1f derece), %s.\n", sap, yParBitti ? "yaslaniyor" : "iki yana yoklayip yuzune paralel olacak");
+  Log.printf("Istasyona degdi (sapma %+.1f derece), %s.\n", sap, yParBitti ? "yaslaniyor" : "yaslanip yokluyor");
   yanasmaDurumu(Y_YASLAN);
 }
 
@@ -1143,7 +1146,7 @@ void yCekAdimi(uint32_t t) {
 void yaslanAdimi(uint32_t t) {
   float egim = (aci - A.ofset) * A.yn_yon, yon = yRobotYonu();   // egim + ise istasyona doğru
   if (!yParBitti && yKontakta()) { yParBitti = true; hedefDonus = tIntegral = 0; }
-  if (!yParBitti) {
+  if (!yParBitti && yDayandiMi) {
     if (yParFaz < 2) {
       hedefDonus = yParYon * Y_PARALEL_HIZ;
       if (fabsf(yon - (yParFaz ? yParA : yYasYon)) > Y_PARALEL_MAX || yYol() - yYasYol > 0.10f) {
@@ -1178,6 +1181,14 @@ void yaslanAdimi(uint32_t t) {
   if (!durdu) yDurduMs = 0;
   else if (yDurduMs == 0) yDurduMs = t;
   if (durdu && t - yDurduMs >= Y_DURDU_MS) {
+    yYasDeneme = 0;
+    if (!yParBitti && !yKontakta()) {   // gerçekten dayandı: şimdi iki yana yokla
+      yDayandiMi = true;
+      yParMs = t; yParSonYon = yYasYon = yon;
+      yYasYol = yYol();
+      yDurduMs = 0;
+      return;
+    }
     if (!yKontakta() && !yTuttu) {
       // Gerilim yok: pin tutmuş ama ölçülemiyor olabilir. Çekerek dene.
       if (!yNorVar) { yNor = yon; yNorVar = true; }
@@ -1197,7 +1208,15 @@ void yaslanAdimi(uint32_t t) {
     return;
   }
   if (yYol() - yYasYol < Y_YASLAN_YOL && t - yDurumMs < Y_YASLAN_MAX_MS + 10000) return;
-  if (yYol() - yYasSonYol > 0.10f) yYasDeneme = 0;   // arada ilerlediyse yanlış alarmdı, sayma
+  // Eğilince ilerliyorsa önünde istasyon yok: yanlış alarm. Geri çekilmeden aynı yöne devam et.
+  if (yYol() - yYasYol >= Y_YASLAN_YOL && !yTuttu) {
+    Log.println(F("Onu bos, yaklasmaya devam."));
+    yHedef = yYakHedef;
+    vIntegral = A.vki > 0 ? yYasBas / A.vki : 0;
+    yYaklasBasla();
+    return;
+  }
+  if (yYol() - yYasSonYol > 0.10f) yYasDeneme = 0;
   yYasSonYol = yYol();
   if (++yYasDeneme >= Y_YASLAN_DENEME) { yGeriBasla("yaslanamadi"); return; }
   Log.println(F("Yaslanamadi, tekrar yaklasiyor."));

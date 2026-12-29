@@ -31,7 +31,7 @@ yn_ters -1
 yn_v7 0
 yn_kapat 1
 yn_oto 8
-yn_hiz 0.15
+yn_hiz 0.2
 yn_yasla 3
 
 Denge: kd 0.003 ve buyuk olu bolge (0.065, 0.1, 0.085, 0.12) saniyede 3 kez titretiyordu, kd 0.005 daha da artirdi. Yukaridaki degerlerle titreme kesildi.
