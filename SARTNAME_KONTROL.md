@@ -49,3 +49,5 @@ Fizik modelinden çıkan sonuçlar. Robotun ağırlığı ve sürtünmesi tahmin
 
 - `set yn_oto 8` ve `kaydet`: robot dengede, istasyonu görüyor ve 8 saniye hareketsizse yanaşmaya kendisi başlar.
 - Bu açıkken Ö1 ve Ö2 testlerinde istasyonun IR vericisi kapalı olmalı, yoksa robot 30 s denge testinin ortasında istasyona gitmeye kalkar.
+
+Not (29.12.2026): Ö3 testinde robot istasyonun 30 cm yarıçaplı, 90 derecelik bölgesinden başlıyor. Şartnamede yanaşmanın kendisi için süre sınırı yok, yalnız doğru yerleştikten sonra şarj en geç 5 s içinde başlamalı.

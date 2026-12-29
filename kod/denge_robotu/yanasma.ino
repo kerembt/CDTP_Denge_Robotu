@@ -170,7 +170,7 @@ const uint32_t Y_CEK_MS = 3000;         // çekme denemesinin süresi
 const float Y_CEK_YOL = 0.015f;         // m: bundan fazla geri gelebildiyse pin tutmuyor
 const float Y_PARALEL_HIZ = 0.12f;      // tur/s fark: istasyon yüzüne paralel olurken dönüş
 const float Y_PARALEL_MAX = 40.0f;      // derece: bu kadar döndüyse öbür köşe istasyonun dışında
-const float Y_GERI_YOL = 0.28f;         // m: tutmayınca geri çekilme
+const float Y_GERI_YOL = 0.20f;         // m: tutmayınca geri çekilme
 const float Y_ON = 0.045f;              // m: teker ekseninden robotun ön yüzüne
 const uint8_t Y_OTUR_MAX = 10;          // en fazla oturma denemesi
 const float Y_DESEN[] = {0.0f, 0.012f, -0.012f, 0.024f, -0.024f};   // m: tutmazsa denenecek yana kaymalar
@@ -1095,7 +1095,7 @@ void yGeriBasla(const char* neden) {
 void yGeriAdimi(uint32_t t, float yon) {
   float uzak = yNorVar ? yYuzeUzaklik() : yYolBas - yYol();
   hedefDonus = yYonTut(yon);
-  if (uzak < Y_GERI_YOL && t - yDurumMs < 12000) { hedefHiz = -A.yn_yon * 0.25f; return; }
+  if (uzak < Y_GERI_YOL && t - yDurumMs < 12000) { hedefHiz = -A.yn_yon * 0.35f; return; }
   yDuz = false;
   if (yNorVar && yElVar) yKonumBasla();
   else yAramaBasla(yon);
@@ -1104,11 +1104,11 @@ void yGeriAdimi(uint32_t t, float yon) {
 // Pinin karşısına geç: hafif çapraz git, yana kayma bitince yüze dik dön, dik yanaş
 void yKonumAdimi(uint32_t t, float yon) {
   float dik = yNor + 360.0f * roundf((yon - yNor) / 360.0f);
-  float yan = yKonHedef - yYanKonum(), yer = yYuzeUzaklik() - 0.10f;
+  float yan = yKonHedef - yYanKonum(), yer = yYuzeUzaklik() - 0.06f;
   if (t - yDurumMs > 40000) { yNorVar = yElVar = false; yGeriBasla("pinin karsisina gecemedi"); return; }
   if (yKonAdim == 0) {   // yön seç
     if (fabsf(yan) < 0.004f) { yHedef = dik; yKonAdim = 3; yOturmaMs = 0; }
-    else if (yer < 0.05f) { yHedef = dik; yKonAdim = 4; }
+    else if (yer < 0.04f) { yHedef = dik; yKonAdim = 4; }
     else {
       float a = atan2f(fabsf(yan), 0.8f * yer) * 180.0f / PI;
       yHedef = dik + (yan > 0 ? 1.0f : -1.0f) * fminf(a, 50.0f);
@@ -1133,7 +1133,7 @@ void yKonumAdimi(uint32_t t, float yon) {
       yYaklasBasla();
     }
   } else {   // yer yok: geri çekil
-    hedefHiz = -A.yn_yon * 0.25f;
+    hedefHiz = -A.yn_yon * 0.35f;
     if (yYuzeUzaklik() > Y_GERI_YOL) yKonAdim = 0;
   }
 }
