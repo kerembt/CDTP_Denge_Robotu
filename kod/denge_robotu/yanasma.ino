@@ -191,6 +191,7 @@ int8_t yOrtala = 0;        // yaklaşırken ortalama dönüşünün yönü (0: y
 // Kaybettikleri yerler ile değilen yer arasındaki yoldan robotun kaç cm yanda kaldığı hesaplanır.
 const float Y_ALICI_YAN = 0.030f;    // m: yan alıcının ortaya uzaklığı
 const float Y_YAN_TAMAM = 0.008f;    // m: bundan az kaçıklık kabul
+const float Y_YAN_DUR = 0.018f;      // m: dayalı dururken bir yan alıcı susuyorsa en az bu kadar kay
 const uint8_t Y_YAN_MAX = 5;         // en fazla yana düzeltme
 const float Y_YAN_YOL = 0.08f;       // m: giderken bir yan bu kadar yol boyunca susarsa istasyon öbür yandadır
 float yPktYol[2] = {0, 0};           // her yanın son paketi geldiğinde gidilen yol
@@ -493,8 +494,11 @@ void yYanGeri(float m, const char* neden) {
 }
 
 // İstasyona değince: robot yanda kaldıysa motorları kesme, geri çekil, yana kay ve düz gel. true: düzeltme başladı
-bool yYanDuzelt(uint32_t t) {
+// enAz: 0 değilse robot dururken bir yan alıcının sustuğu kesin; yön onun işareti, en az bu kadar kay
+bool yYanDuzelt(uint32_t t, float enAz) {
   float m = yYanKacik(t) - A.yn_yon * A.yn_kay;
+  if (enAz > 0) m = fmaxf(m, enAz);
+  else if (enAz < 0) m = fminf(m, enAz);
   Log.printf("Yana kaciklik: %+.1f cm (+ istasyon solda), %u. degme\n", 100.0f * m, yYanDeneme + 1);
   // Ölçüm 1-2 cm oynar. Yön değiştiren düzeltme yarım uygulanır, yoksa robot sağa sola gidip geliyordu.
   if (yYanDeneme == 0) yYanSon = 0;
@@ -554,7 +558,7 @@ bool yDayandi(uint32_t t) {
   float beklenen = A.yn_hiz * PI * A.teker_cap * (t - yDayanMs) / 1000.0f;
   if (yYol() - yDayanYol >= 0.25f * beklenen) return false;
   // Kontak görünmese de dayandığımızı biliyoruz: yaslanıp motorları kes
-  if (A.yn_kapat > 0.5f && !yKalibre) { if (!yYanDuzelt(t)) yaslanBasla(); return true; }
+  if (A.yn_kapat > 0.5f && !yKalibre) { if (!yYanDuzelt(t, 0)) yaslanBasla(); return true; }
   yanasmaIptal(yKontakGuvenilir ? "istasyona dayandi, ilerleyemiyor. Sarj gerilimi yok, kontaklari kontrol et"
                                 : "istasyona dayandi, durdu. Sarj olculemiyor, isiktan kontrol et");
   hareketIptal();   // itmeye devam etmesin, olduğu yerde dengede kalsın
@@ -644,7 +648,8 @@ void yBirakAdimi(uint32_t t) {
   // kalk, geri çekil, o yana kay.
   uint32_t s0 = t - yanMs[0][0], s1 = t - yanMs[1][0];
   Log.printf("Dayali dururken yan alicilar: %lu ve %lu ms once gordu.\n", (unsigned long)s0, (unsigned long)s1);
-  if (((s0 > 900 && s1 < 600) || (s1 > 900 && s0 < 600)) && !yKontakta() && yYanDuzelt(t)) {
+  float yan = s1 > 900 && s0 < 600 ? Y_YAN_DUR : s0 > 900 && s1 < 600 ? -Y_YAN_DUR : 0;
+  if (yan != 0 && !yKontakta() && yYanDuzelt(t, yan)) {
     motorEtkin(true);
     yKacmaMs = t + 1500;
     return;
@@ -1176,8 +1181,8 @@ void yanasmaAdimi() {
       if (yDuz) {   // pinin karşısından dik gidiş: yön enkoderden tutulur, IR düzeltmesi yapılmaz
         hedefHiz = A.yn_yon * A.yn_hiz;
         bool c = yCarpti(t);
-        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t)) yDegisteBirak(); break; }
-        if (c) { hedefHiz = 0; if (!yYanDuzelt(t)) yaslanBasla(); }
+        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
+        if (c) { hedefHiz = 0; if (!yYanDuzelt(t, 0)) yaslanBasla(); }
         else if (yYanKontrol(t)) break;
         else if (yYuzeUzaklik() < (yDegdi ? -0.08f : -0.45f)) { yNorVar = yElVar = false; yGeriBasla("istasyon beklenen yerde degil"); }
         break;
@@ -1191,7 +1196,7 @@ void yanasmaAdimi() {
         // Yol aldıktan sonra hiçbir alıcı görmüyorsa robot istasyonun yanından geçiyordur. Olduğu yerde dönüp aramak
         // istasyona çarptırıyordu: hangi yanda kaldığını son paketlerden bul, geri çekilip yana kay.
         if (sessiz > 2200 && yol - yYakYol > 0.15f) {
-          if (!yYanDuzelt(t)) yGeriBasla("istasyonun yanindan gecti");
+          if (!yYanDuzelt(t, 0)) yGeriBasla("istasyonun yanindan gecti");
           break;
         }
         if (sessiz > Y_KAYIP_ARA_MS) yYenidenOlc(yon, "sinyal kesildi");
@@ -1222,8 +1227,8 @@ void yanasmaAdimi() {
       if (fabsf(yHedef - yon) > 2.5f && t - yDurumMs > 300) hedefHiz = 0;   // önce dön, sonra git
       if (A.yn_kapat > 0.5f) {
         bool c = yCarpti(t);
-        if (A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t)) yDegisteBirak(); break; }
-        if (c) { hedefHiz = 0; if (!yYanDuzelt(t)) yaslanBasla(); break; }
+        if (A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
+        if (c) { hedefHiz = 0; if (!yYanDuzelt(t, 0)) yaslanBasla(); break; }
       }
       if (ortak && yYanKontrol(t)) break;
       if (yol - yYolBas > Y_YOL_MAX) { yanasmaIptal("en uzun yol gidildi, istasyona varilamadi"); break; }
