@@ -52,7 +52,7 @@ static const AyarTanim TABLO[] = {
   {"yn_yasla", &A.yn_yasla, 3.0f, "yanasma: motorlar kesilmeden once istasyona egilme (derece)"},
   {"yn_kay", &A.yn_kay, 0.0f, "yanasma: pin alicinin ortasinda degilse yana kayma (m, + saga)"},
   {"yn_cek", &A.yn_cek, 0.0f, "yanasma: 1 pini cekerek dene (zayif miknatisi koparir), 0 deme, durunca motorlari kes"},
-  {"yn_pil", &A.yn_pil, 0.055f, "yanasma: yaslaninca pil bu kadar yukselirse (V) sarj basladi sayilir, 0: bakma"},
+  {"yn_pil", &A.yn_pil, 0.075f, "yanasma: yaslaninca pil bu kadar yukselirse (V) sarj basladi sayilir, 0: bakma"},
   {"yn_ali", &A.yn_ali, 0.025f, "yanasma: pinler degerken IR alici ile istasyon LEDi arasi (m)"},
   {"yn_vp", &A.yn_vp, 0.0f, "yanasma: 1 sarj direncleri (VP) takili, pinin tuttugunu gerilimden anla; tutmazsa yeniden dene"},
   {"yn_oto", &A.yn_oto, 0.0f, "yanasma: IR varken bu kadar s hareketsiz kalinca kendi baslar (0 kapali)"},
