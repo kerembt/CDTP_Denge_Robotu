@@ -5,3 +5,4 @@ __pycache__/
 # Arduino derleme ciktisi ve yukleme kaydi
 kod/denge_robotu/build/
 *.log
+kod/guncelle/komut.txt
