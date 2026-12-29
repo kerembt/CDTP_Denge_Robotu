@@ -1,4 +1,5 @@
 #include "eldiven.h"
+#include "ayarlar.h"
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -58,7 +59,12 @@ Command eldivenKomut() {
   memcpy(p, sonPaket, PACKET_SIZE);
   portEXIT_CRITICAL(&kilit);
   if (!hasValidTilt(p) || p[0] > static_cast<uint8_t>(Command::Right)) return Command::Stop;
-  return static_cast<Command>(p[0]);
+  Command k = static_cast<Command>(p[0]);
+  if (A.el_ters > 0.5f) {
+    if (k == Command::Forward) return Command::Backward;
+    if (k == Command::Backward) return Command::Forward;
+  }
+  return k;
 }
 
 bool eldivenEgim(int& x, int& y) {

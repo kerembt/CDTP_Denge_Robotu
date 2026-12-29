@@ -33,6 +33,7 @@ static const AyarTanim TABLO[] = {
   {"enk_tur", &A.enk_tur, 1312.0f, "tekerlek turu basina sayim (olculdu)"},
   {"el_hiz", &A.el_hiz, 0.5f, "eldiven en buyuk ileri/geri hizi (tur/s)"},
   {"el_donus", &A.el_donus, 0.4f, "eldiven en buyuk donus (tur/s fark)"},
+  {"el_ters", &A.el_ters, 1.0f, "1: eldivenin ileri ve geri komutlari yer degistirir (eldiven modulu ters takili)"},
   {"el_mod", &A.el_mod, 0.0f, "0: el egik kaldikca hareket, ortada dur; 1: olculu hareket (0.5 m / 90 der)"},
   {"adim_m", &A.adim_m, 0.5f, "ileri/geri komutu mesafesi (m)"},
   {"donus_der", &A.donus_der, 90.0f, "sola/saga komutu donus acisi (derece)"},

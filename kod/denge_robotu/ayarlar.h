@@ -18,7 +18,7 @@ struct Ayarlar {
   float enk_tur;    // tekerleğin bir turunda enkoder sayımı (4x okuma)
   float el_hiz, el_donus;  // eldiven komutlarının hızı (tur/s) ve dönüşü (tekerlek hız farkı, tur/s)
   // Ölçülü hareket (şartname Ö2: ileri/geri ~0,5 m, dönüş ~90°)
-  float el_mod;     // 1: her komut ölçülü hareket yapar, 0: el eğik kaldıkça sürekli gider
+  float el_mod, el_ters;     // 1: her komut ölçülü hareket yapar, 0: el eğik kaldıkça sürekli gider
   float adim_m;     // ileri/geri komutunda gidilecek mesafe (m)
   float donus_der;  // sola/sağa komutunda dönülecek açı (derece)
   float teker_cap;  // tekerlek çapı (m)
