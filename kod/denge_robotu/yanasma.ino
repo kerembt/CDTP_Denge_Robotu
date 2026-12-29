@@ -189,8 +189,7 @@ float yNisan = 0;          // derece: pine göre düzeltilmiş gidiş yönü
 // Değince bırakma: istasyona değdiği an motorların enerjisi kesilir, gövde kendi ağırlığıyla istasyona yaslanır.
 // Motorlar çalışırken dengede kalmaya çalışan robot, duvara değince kendini geriye atıyordu.
 const uint32_t Y_BIRAK_MS = 1200;    // bu kadar süre dayalı ve hareketsizse yerleşmiştir
-const float Y_BIRAK_ON = 14.0f;      // derece: öne bundan fazla yattıysa önünde istasyon yok
-const float Y_BIRAK_DUSME = 8.0f;    // derece: bu eğimde hâlâ hızla yatıyorsa (> 45 derece/s) boşa düşüyordur
+const float Y_BIRAK_ON = 25.0f;      // derece: öne bundan fazla yattıysa önünde istasyon yok
 // Yanaşırken robot en çok yn_hiz ile gider. İstasyona dayanmışken denge kontrolü tekerlere tam güç verip robotu
 // fırlatıyordu: tekerler bu hızı aşarsa ya da güç uzun süre yüksek kalırsa motorlar hemen bırakılır.
 const float Y_KACMA_HIZ = 1.3f;      // tur/s
@@ -530,11 +529,18 @@ void yBirakAdimi(uint32_t t) {
   float egim = A.yn_yon * (aci - A.ofset);
   aIntegral = vIntegral = tIntegral = 0;
   hedefHiz = hedefDonus = rampHiz = rampDonus = 0;
-  bool bos = egim > Y_BIRAK_ON || (egim > Y_BIRAK_DUSME && A.yn_yon * aciHizi > 45.0f);
-  if (bos || egim < Y_BIRAK_ARKA) {   // dayanacak yer yok: dengeyi geri al
+  // Öne yatarken motorlar geri açılmaz: istasyona dayanan robotta bu, tekerleri kaydırıp robotu fırlatıyordu.
+  if (egim > Y_BIRAK_ON) {
+    motorDurdur();
+    yBitir();
+    durum = DEVRIK;
+    Log.printf("! Istasyona degdi ama dayanacak yer yok (egim %.0f), motorlar kapali. Kaldirip BOOT'a bas.\n", egim);
+    return;
+  }
+  if (egim < Y_BIRAK_ARKA) {   // istasyondan geriye düşüyor: dengeyi geri al
     motorEtkin(true);
     yKacmaMs = t + 1500;   // toparlanırken hızlanması normaldir
-    yGeriBasla(bos ? "onu bosmus" : "istasyondan geriye dustu");
+    yGeriBasla("istasyondan geriye dustu");
     return;
   }
   bool durgun = fabsf(aciHizi) < 6.0f;

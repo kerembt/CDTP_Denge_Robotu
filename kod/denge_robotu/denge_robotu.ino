@@ -198,6 +198,21 @@ void kontrolAdimi() {
     return;
   }
 
+  // Boşta dönme: teker yerden kesilince ya da kayınca gövde tekerlere tepki vermez. Hız kontrolü "geri yat" der,
+  // gövde yatamaz, güç aynı yönde daha da artar ve robot kendini fırlatır. Güç ve hız aynı yönde, hedef eğim ters
+  // yönde kalıyorsa motorlar kesilir.
+  static uint8_t bosSure = 0;
+  float vOrt = 0.5f * (vSol + vSag);
+  bool bosta = fabsf(vOrt) > 1.8f && u * vOrt > 0 && fabsf(u) > 0.7f && hedefAci * vOrt < 0 && fabsf(egim - hedefAci) > 6.0f;
+  bosSure = bosta ? bosSure + 1 : (bosSure > 0 ? bosSure - 1 : 0);
+  if (bosSure >= 20) {   // 20 x 5 ms = 0.1 s
+    bosSure = 0;
+    motorDurdur();
+    durum = DEVRIK;
+    Log.printf("! Tekerler bosta dondu (%.1f tur/s, egim %.1f), motorlar kesildi. Yere koyup BOOT'a bas.\n", vOrt, egim);
+    return;
+  }
+
   float hata = egim - hedefAci;
   if (A.ki > 0) {
     aIntegral += hata * DT;
