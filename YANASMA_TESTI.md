@@ -1,6 +1,6 @@
 # Otonom yanaşma: kurulum, yükleme ve test
 
-Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. 29.12.2026 sürümü: Hasan'ın 25 Aralık'ta yazdığı yeni yanaşma, IR parazit süzgeci ve şarj ölçümü denetimi birleştirildi. Birleşik sürüm derlendi ama robotta henüz denenmedi. Denemeyi bu sırayla yapın.
+Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. 29.12.2026 sürümü: elektrikçinin en son kullandığı V7 yanaşma, 25 Aralık'taki kenar ölçme yöntemi, IR parazit süzgeci ve şarj ölçümü denetimi birleştirildi. Birleşik sürüm derlendi ama robotta henüz denenmedi. Denemeyi bu sırayla yapın.
 
 **Denerken eldiveni kapatın.** Eldiven açıkken robot yanaşmayı başlatmaz, başlamışsa iptal eder.
 
@@ -41,8 +41,10 @@ Her adımda robotun yanında durun. Yanaşma sırasında herhangi bir sorun olur
 2. **Kontak testi.** İstasyonun 5 V'unu kontaklara elle değdirin, `durum` yazın. Son satırda "sarj girisi ... V (kontakta)" görünmeli. 3.5 V'un altındaysa bölücüyü kontrol edin.
 3. **Yanaşma.** Robotu istasyona 30 cm uzağa, yaklaşık karşısına koyun. BOOT tuşuyla dengeye alın. Seri ekrana `yanas` yazın ya da telefondaki kumanda sayfasında **İSTASYONA GİT**'e basın.
    - Robot saniyede bir şöyle bir satır yazar: `yanas YAKLAS sol 4.0 orta 4.0 sag 3.5 paket/s yon +12 hedef +13 yol 0.10 m bozuk 0 sarj hayir`
-   - Sırası: ARA (istasyonu görene kadar yerinde döner), OLC (sol ve sağ alıcının gördüğü aralığın iki kenarını ölçer), DON (aralığın ortasına döner), YAKLAS (yavaşça ilerler), YERLESTI (kontakta durur). Robotun önce istasyondan öteye dönmesi normaldir, kenarı ölçüyor.
-   - Robot hep aynı tarafa kayık yanaşıyorsa: robotu elle tam istasyona çevirip dengedeyken `yanas kalib` yazın. Farkı kendisi ölçüp kaydeder.
+   - Robot önce yerinde tam bir tur döner (yaklaşık 25 saniye), sonra istasyona dönüp durarak ölçer. Üç alıcı birlikte görünce yavaşça ilerler, kontakta durur. Bu V7 yöntemi.
+   - V7 ile hizalanamazsa ekrana "V7 olmadi, kenar yontemine geciliyor" yazar ve öbür yöntemle devam eder: sol ve sağ alıcının gördüğü aralığın iki kenarını ölçüp ortasına döner. Bu sırada istasyondan öteye dönmesi normaldir.
+   - Tam tur beklemeden yalnız kenar yöntemini denemek için `set yn_v7 0` yazın. Geri almak için `set yn_v7 1`.
+   - Robot hep aynı tarafa kayık yanaşıyorsa: robotu elle tam istasyona çevirip dengedeyken `yanas kalib` yazın. Farkı kendisi ölçüp kaydeder. Bu ayar yalnız kenar yönteminde geçerlidir.
 4. **Çıkış.** Yerleşince `cik` yazın ya da **İSTASYONDAN ÇIK**'a basın. Robot 0.3 m geri gider.
 
 ## 4. Ayarlanabilecekler
@@ -56,7 +58,8 @@ Hepsi `set <ad> <deger>` ile değişir, `kaydet` ile kalıcı olur.
 | yn_hiz | 0.25 | Yaklaşma hızı, tur/s (yaklaşık 5 cm/s). Kontağa sert çarpıyorsa düşürün, çok yavaşsa artırın. |
 | yn_ara | 0.15 | Arama dönüş hızı. Sinyali kaçırıp dönüp duruyorsa düşürün. |
 | yn_kp | 0.4 | Yön tutma kazancı. Sağa sola salınıyorsa düşürün. |
-| yn_sure | 90 | Bu kadar saniyede yerleşemezse durur. |
+| yn_v7 | 1 | 1: önce V7, olmazsa kenar yöntemi. 0: yalnız kenar yöntemi, daha hızlı. |
+| yn_sure | 90 | Kenar yönteminde bu kadar saniyede yerleşemezse durur. V7'de yaklaşmaya geçmek için 60 saniye var. |
 | yn_cik_m | 0.3 | Çıkışta gidilecek mesafe (m). |
 
 ## 5. Sonuçları bildirin

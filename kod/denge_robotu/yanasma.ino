@@ -10,13 +10,21 @@
 //             en çok paketin geldiği yönü seçer.
 //   OLC     : aralığın bir ucundan öbürüne yavaşça döner, iki kenarın yönünü kaydeder.
 //   DON     : aralığın ortasına (+ eksen ayarı) döner ve kısa süre bekler.
-//   YAKLAS  : yönü enkoderle koruyarak yn_hiz ile ilerler. Yanlardan biri görmez olursa durup 3 derece düzeltir.
+//   YAKLAS  : yönü enkoderle koruyarak yn_hiz ile ilerler.
+//
+// İki yöntem var, "yn_v7" ayarı ilkini seçer:
+//   V7 (yn_v7 = 1): önce yerinde 360 derece dönüp IR haritası çıkarır, durarak 2 s paket sayar, sol ve sağı
+//     dengeler. Üç alıcı birlikte görmeden ilerlemez. Hizalanamazsa ya da 60 s'de yaklaşmaya geçemezse robot
+//     kendiliğinden kenar yöntemine geçer (dar görüşte üç alıcı hiçbir zaman birlikte görmeyebilir).
+//   Kenar yöntemi (yn_v7 = 0): yukarıdaki ARA, OLC, DON, YAKLAS adımları. "yanas kalib" hep bunu kullanır,
+//     eksen ayarı da yalnız bu yöntemde geçerlidir.
+//
 //   YERLESTI: şarj kontaklarında gerilim görülünce (sarjda) durur ve dengede bekler.
 // Güvenlik: sinyal kaybolursa durur ve tekrar arar; istasyona dayanıp ilerleyemezse, en uzun yol gidilirse ya da
 // yn_sure dolarsa durur; eldiven/telefon komutu gelirse ve robot dengeden çıkarsa yanaşma iptal olur.
 //
 // Komutlar:
-//   yanas               istasyona yanaş
+//   yanas               istasyona yanaş (yöntem: yn_v7 ayarı)
 //   yanas dur           iptal et, dengede kal
 //   yanas kalib         eksen kalibrasyonu: robotu önce tam istasyona çevir, sonra yaz. Sonuç kalıcı kaydedilir.
 //   yanas eksen         kayıtlı eksen ayarını göster
@@ -41,6 +49,8 @@ const uint32_t Y_KAYIP_ARA_MS = 3500;   // bu kadar kesilirse yeniden ara
 const uint32_t Y_BOS_YON_MS = 2500;     // dönülen yönde bu kadar bekleyince sinyal yoksa yeniden ara
 const uint32_t Y_DAYANMA_MS = 4000;     // bu sürede beklenen yolun dörtte biri gidilmediyse "dayandı"
 const float Y_TOLERANS = 3.0f;       // derece: hedef yöne geldi sayılır
+const uint8_t Y_PAKET_PENCERE = 8; // 8 x 250 ms, yaklaşık 2 saniye
+const uint8_t Y_PAKET_FARK = 2;    // iki geçerli paketten küçük farkı gürültü say
 const float Y_DUZELT = 3.0f;         // derece: tek alıcı görüyorsa bir seferde düzeltme
 const uint8_t Y_DUZELT_MAX = 8;      // ilerlemeden art arda bu kadar düzeltme olursa yeniden ölç
 const uint8_t Y_DENEME_MAX = 5;      // en fazla ölçüm sayısı
@@ -55,6 +65,58 @@ uint8_t yDurum = Y_YOK;
 uint32_t yBaslangicMs = 0, yDurumMs = 0, yPencereMs = 0, yLogMs = 0, yKontakMs = 0, yOturmaMs = 0, yDayanMs = 0, ySinyalMs = 0;
 float ySol = 0, yOrta = 0, ySag = 0;           // paket/s, yumuşatılmış (yalnız ekrana yazmak için)
 uint16_t yTopSol = 0, yTopOrta = 0, yTopSag = 0;
+uint16_t yPaketPencere[3][Y_PAKET_PENCERE] = {};
+uint8_t yPaketIndex = 0, yPaketDolu = 0;
+uint16_t yPaketToplam[3] = {}; // fiziksel sıra: sol, orta, sağ
+uint32_t yV4SonPaket[3] = {};
+const uint32_t Y_V4_TAZE_MS = 850; // 4 paket/s için yaklaşık üç kaçan paket
+const uint8_t Y_V4_MIN = 3;       // 2 s içinde her alıcıda en az 3 geçerli paket
+// Yaklaşırken eşikler başlangıçtakinden gevşek: tek tük kaçan paket robotu durdurup baştan ölçtürmesin
+const uint32_t Y_V7_SUR_TAZE_MS = 1600;
+const uint8_t Y_V7_SUR_MIN = 2, Y_V7_SUR_FARK = 3;
+const uint32_t Y_V7_SURE_MS = 60000;   // bu sürede yaklaşmaya geçemezse kenar yöntemi
+bool yV7Kip = true;                    // bu yanaşmada V7 mi çalışıyor
+const float Y_V4_TOL = 0.7f; // ince hizalamada enkoder hedef toleransı
+const uint8_t Y_V4_ADIM_MAX = 18;
+uint8_t yV4Adim = 0, yV4Sonda = 0;
+float yV4SondaBaz = 0;
+// V6: adaptif kazanç + iki yön arasındaki gerçek enkoder açısı sınırları.
+float yV5Kazanc = 1.0f;
+int8_t yV5OncekiTaraf = 0;
+bool yV6AltVar = false, yV6UstVar = false;
+float yV6Alt = 0, yV6Ust = 0;
+// V7: enkoder yönüne bağlı 36 x 10 derece, üç kanallı tarama haritası.
+const uint8_t Y_V7_DILIM = 36;
+float yV7Sure[Y_V7_DILIM] = {};
+uint16_t yV7Paket[3][Y_V7_DILIM] = {};
+float yV7BasYon = 0;
+uint32_t yV7SonMs = 0;
+int8_t yV7DonYon = 1;
+bool yV7IlkTarama = true;
+uint8_t yV7Tur = 0;
+void yV5Sifirla() {
+  yV5Kazanc = 1.0f;
+  yV5OncekiTaraf = 0;
+  yV6AltVar = yV6UstVar = false;
+}
+void yPaketSifirla() {
+  for (uint8_t i = 0; i < 3; i++) {
+    yPaketToplam[i] = 0;
+    for (uint8_t j = 0; j < Y_PAKET_PENCERE; j++) yPaketPencere[i][j] = 0;
+  }
+  yPaketIndex = yPaketDolu = 0;
+  for (uint8_t i = 0; i < 3; i++) yV4SonPaket[i] = 0;
+}
+void yPaketPencereEkle(uint16_t sol, uint16_t orta, uint16_t sag) {
+  const uint16_t adet[3] = {sol, orta, sag};
+  for (uint8_t i = 0; i < 3; i++) {
+    yPaketToplam[i] -= yPaketPencere[i][yPaketIndex];
+    yPaketPencere[i][yPaketIndex] = adet[i];
+    yPaketToplam[i] += adet[i];
+  }
+  yPaketIndex = (yPaketIndex + 1) % Y_PAKET_PENCERE;
+  if (yPaketDolu < Y_PAKET_PENCERE) ++yPaketDolu;
+}
 // Yan alıcılar: [0] = istasyon solda görünür, [1] = istasyon sağda görünür (yn_ters uygulanmış hali)
 const uint8_t Y_ORTA = 2;                      // [2] = orta alıcı
 uint32_t yanMs[3][Y_AC] = {};                  // son paketlerin zamanı ([0] en yeni), 0 = gelmedi
@@ -250,6 +312,12 @@ void yanasmaBaslat() {
   irKodSayilariAl(kod);
   ySol = yOrta = ySag = 0;
   yTopSol = yTopOrta = yTopSag = 0;
+  yPaketSifirla();
+  yV4Adim = yV4Sonda = 0;
+  yV5Sifirla();
+  yV7IlkTarama = true; yV7Tur = 0;
+  yV7Kip = !kalibre && A.yn_v7 > 0.5f;
+  yV4SondaBaz = yRobotYonu();
   for (uint8_t i = 0; i < 3; i++) {
     yanGorur[i] = false;
     for (uint8_t k = 0; k < Y_AC; k++) yanMs[i][k] = 0;
@@ -271,7 +339,7 @@ void yanasmaBaslat() {
   yYolBas = yYol();
   yDurum = Y_YOK;
   if (kalibre) Log.println(F("Eksen kalibrasyonu: robot saga sola donup olcecek, dokunma."));
-  else Log.printf("Yanasma basladi. En fazla %.0f s. Iptal: 'yanas dur' ya da 'dur'.\n", A.yn_sure);
+  else Log.printf("Yanasma basladi, yontem: %s. Iptal: 'yanas dur' ya da 'dur'.\n", yV7Kip ? "V7 (360 tarama)" : "kenar olcumu");
   if (!SARJ_ALGILAMA_BAGLI && !kalibre)
     Log.println(F("Not: sarj algilama (VP bolucusu) bagli degilse robot kontagi goremez, istasyona dayaninca durur."));
   yAramaBasla(yHedef);
@@ -316,9 +384,12 @@ bool yDayandi(uint32_t t) {
 }
 
 void yYaklasBasla() {
+  // Dönüşten önceki örnekler yeni yönde düzeltme yaptırmasın.
+  yPaketSifirla();
+  yTopSol = yTopOrta = yTopSag = 0;
+  yPencereMs = millis();
   yDayanMs = millis();
   yDayanYol = yYol();
-  yYaklasti = true;
   yanasmaDurumu(Y_YAKLAS);
 }
 
@@ -339,6 +410,296 @@ void yDuzelt(int8_t taraf, float yon) {
   yanasmaDurumu(Y_DON);
 }
 
+// V4: her alıcının son paketi yakın zamanda gelmiş ve 2s penceresi dolu olmalı.
+bool yV4Gorur(uint8_t i, uint32_t t) {
+  return yPaketDolu >= Y_PAKET_PENCERE && yPaketToplam[i] >= Y_V4_MIN &&
+         yV4SonPaket[i] && t - yV4SonPaket[i] < Y_V4_TAZE_MS;
+}
+
+// Yaklaşma sürebilir mi: üç alıcı da hâlâ görüyor ve yanlar belirgin biçimde ayrılmadı
+bool yV7Surer(uint32_t t) {
+  for (uint8_t i = 0; i < 3; i++)
+    if (yPaketToplam[i] < Y_V7_SUR_MIN || t - yV4SonPaket[i] > Y_V7_SUR_TAZE_MS) return false;
+  return abs((int)yPaketToplam[0] - (int)yPaketToplam[2]) < Y_V7_SUR_FARK;
+}
+
+void yV4OrnekBasla() {
+  yPaketSifirla();
+  yTopSol = yTopOrta = yTopSag = 0;
+  yPencereMs = millis();
+  yanasmaDurumu(Y_ARA);
+}
+
+// V7 hizalanamadı: aynı yanaşmada kenar yöntemiyle baştan ara
+void yKenaraGec(float yon, const char* neden) {
+  Log.printf("V7 olmadi (%s), kenar yontemine geciliyor.\n", neden);
+  yV7Kip = false;
+  hedefHiz = hedefDonus = 0;
+  yBaslangicMs = yHarMs = millis();
+  yYolBas = yYol();
+  yDuzeltme = yDeneme = 0;
+  yAc = Y_AC;
+  yYon = A.yn_ara >= 0 ? 1 : -1;
+  for (uint8_t i = 0; i < 3; i++) {   // V7'den kalan ölçümler kenar yöntemini yanıltmasın
+    yanGorur[i] = false;
+    for (uint8_t k = 0; k < Y_AC; k++) yanMs[i][k] = 0;
+  }
+  yAramaBasla(yon);
+}
+
+void yV7TaramaBasla(float yon) {
+  if (yV7Tur >= 1) { yKenaraGec(yon, "ilk turda hizalanamadi"); return; }
+  yV7IlkTarama = false;
+  ++yV7Tur;
+  yV7BasYon = yon;
+  yV7SonMs = millis();
+  yV7DonYon = (A.yn_ara >= 0 ? 1 : -1) * (yV7Tur % 2 ? 1 : -1);
+  for (uint8_t i = 0; i < Y_V7_DILIM; i++) {
+    yV7Sure[i] = 0;
+    for (uint8_t k = 0; k < 3; k++) yV7Paket[k][i] = 0;
+  }
+  yV4Adim = yV4Sonda = 0;
+  yV5Sifirla();
+  hedefHiz = hedefDonus = 0;
+  Log.printf("V7 360 TARAMA %u BASLADI (ileri/geri hareket yok)\n", (unsigned)yV7Tur);
+  yanasmaDurumu(Y_OLC);
+}
+
+void yV7HaritaEkle(float yon, uint32_t t, uint16_t sol, uint16_t orta, uint16_t sag) {
+  uint8_t i = yDilim(yon);
+  yV7Sure[i] += (t - yV7SonMs) / 1000.0f;
+  yV7SonMs = t;
+  yV7Paket[0][i] += sol; yV7Paket[1][i] += orta; yV7Paket[2][i] += sag;
+}
+
+// 10 derece dilim ve iki komşusundaki paket hızları. Tur hızı değişse de ölçüm
+// süresine bölündüğü için yalnız uzun süre durulan bir açı en iyi sanılmaz.
+bool yV7Dogrultu(float yon, float& hedef) {
+  float puan[Y_V7_DILIM] = {};
+  bool merkezVar = false, herhangiVar = false;
+  float enIyi = -1.0e6f, enDusuk = 1.0e6f;
+  int tepe = 0;
+  uint8_t genisGorus=0;
+  for (uint8_t i = 0; i < Y_V7_DILIM; i++) {
+    float sayi[3] = {}, sn = 0;
+    for (int d = -1; d <= 1; d++) {
+      int j = (i+d+Y_V7_DILIM)%Y_V7_DILIM;
+      sn += yV7Sure[j];
+      for (uint8_t k=0;k<3;k++) sayi[k] += yV7Paket[k][j];
+    }
+    if (sn < 0.2f) continue;
+    float sol=sayi[0]/sn, orta=sayi[1]/sn, sag=sayi[2]/sn;
+    merkezVar |= orta > 0.1f;
+    herhangiVar |= sol+orta+sag > 0.1f;
+    float minH=fminf(sol,fminf(orta,sag)), maxH=fmaxf(sol,fmaxf(orta,sag));
+    if (minH>0.9f && minH>=0.65f*maxH) ++genisGorus;
+    // Ortaya yüksek ağırlık, iki yanın ortak görüşüne ek puan, dengesizliğe ceza.
+    puan[i] = 2.0f*orta + 3.0f*fminf(sol,sag) + 0.25f*(sol+sag) - 0.65f*fabsf(sol-sag);
+    if (puan[i] > enIyi) {enIyi=puan[i];tepe=i;}
+    enDusuk=fminf(enDusuk,puan[i]);
+  }
+  if (!herhangiVar) return false;
+  if (genisGorus>=34 || enIyi-enDusuk < 0.4f) {
+    // Her yönde aynı algılama: açı bilgisi yok, tarama öncesi yönü koru.
+    hedef=yon+remainderf(yV7BasYon-yon,360.0f);
+    Log.println(F("V7 UYARI: harita yon ayirt etmiyor; baslangic yonu secildi"));
+    return true;
+  }
+  if (!merkezVar) {
+    // Merkez görülmediyse en güçlü yan yönünü kaba aday olarak seç; ilerleme yok.
+    float best=-1;
+    for (uint8_t i=0;i<Y_V7_DILIM;i++) {
+      float sn=0, sayi=0;
+      for (int d=-1;d<=1;d++) {int j=(i+d+Y_V7_DILIM)%Y_V7_DILIM;sn+=yV7Sure[j];sayi+=yV7Paket[0][j]+yV7Paket[2][j];}
+      if (sn>0.2f && sayi/sn>best) {best=sayi/sn;tepe=i;}
+    }
+  }
+  float toplam=0, agirlik=0;
+  if (merkezVar) for (int d=-2;d<=2;d++) {
+    int j=(tepe+d+Y_V7_DILIM)%Y_V7_DILIM;
+    float w=fmaxf(0.0f,puan[j]-enIyi*0.75f);
+    toplam+=w*d;agirlik+=w;
+  }
+  float tahmin=(tepe+0.5f+(agirlik>0?toplam/agirlik:0.0f))*10.0f;
+  hedef=yon+remainderf(tahmin-yon,360.0f);
+  Log.printf("V7 HARITA HEDEF: %+.1f derece, en iyi puan %.2f, orta %s\n", hedef,enIyi,merkezVar?"VAR":"YOK");
+  return true;
+}
+
+void yV4HedefeDon(float hedef) {
+  hedefHiz = 0;
+  if (++yV4Adim > Y_V4_ADIM_MAX) {
+    Log.println(F("V7 yeniden 360 tarama: ince hizalama tamamlanamadi"));
+    yV7TaramaBasla(yRobotYonu());
+    return;
+  }
+  yHedef = hedef;
+  Log.printf("V7 YON DUZELT: hedef %+.1f derece\n", yHedef);
+  yanasmaDurumu(Y_DON);
+}
+
+// Paket sayıları fiziksel SOL/ORTA/SAG sırasındadır. yn_ters yön işaretini düzeltir.
+void yV4Hizala(float yon, uint32_t t) {
+  bool sol = yV4Gorur(0, t), sag = yV4Gorur(2, t);
+  int fark = (int)yPaketToplam[0] - (int)yPaketToplam[2];
+  int8_t fiziksel = 0;
+  if (sol != sag) fiziksel = sol ? 1 : -1;
+  else if (abs(fark) >= Y_PAKET_FARK) fiziksel = fark > 0 ? 1 : -1;
+  if (fiziksel != 0) {
+    int8_t yonIsareti = A.yn_ters >= 0 ? fiziksel : -fiziksel;
+    // Yerinde toplanmış gerçek yön ölçümü; orta alıcı görünürken iki zıt
+    // yön bulunduğunda istasyonun ortak görüş aralığına doğru aralık yarılama.
+    if (yV4Gorur(1, t)) {
+      if (yonIsareti > 0) {
+        if (yV6UstVar && yon >= yV6Ust) yV6UstVar = false; // çelişkili/yansıyan örnek
+        if (!yV6AltVar || yon > yV6Alt || !yV6UstVar) yV6Alt = yon;
+        yV6AltVar = true;
+      } else {
+        if (yV6AltVar && yon <= yV6Alt) yV6AltVar = false;
+        if (!yV6UstVar || yon < yV6Ust || !yV6AltVar) yV6Ust = yon;
+        yV6UstVar = true;
+      }
+      if (yV6AltVar && yV6UstVar) {
+        const float genislik = yV6Ust - yV6Alt;
+        if (genislik <= 1.6f) {
+          Log.println(F("V7 dar aralikta ortak gorus yok; tekrar taraniyor"));
+          yV7TaramaBasla(yon);
+          return;
+        }
+        yV4Sonda = 0;
+        const float hedef = 0.5f * (yV6Alt + yV6Ust);
+        Log.printf("V7 ARALIK [%+.2f,%+.2f] -> ORTA HEDEF %+.2f derece\n", yV6Alt, yV6Ust, hedef);
+        yV4HedefeDon(hedef);
+        return;
+      }
+    }
+    // Normalize fark: 8/6 gibi küçük fark küçük, 8/0 büyük dönüş.
+    float solAdet = sol ? (float)yPaketToplam[0] : 0.0f;
+    float sagAdet = sag ? (float)yPaketToplam[2] : 0.0f;
+    if (!sol && !sag) { solAdet = yPaketToplam[0]; sagAdet = yPaketToplam[2]; }
+    float payda = solAdet + sagAdet;
+    float hata = payda > 0 ? fabsf(solAdet - sagAdet) / payda : 0.0f;
+    // İşaret değişimi aşmayı gösterir: kazancı azalt, aynı yönde kalırsa yavaş toparla.
+    if (yV5OncekiTaraf && yV5OncekiTaraf != yonIsareti)
+      yV5Kazanc = fmaxf(0.45f, yV5Kazanc * 0.60f);
+    else if (yV5OncekiTaraf == yonIsareti)
+      yV5Kazanc = fminf(1.0f, yV5Kazanc * 1.15f);
+    yV5OncekiTaraf = yonIsareti;
+    float aciAdim = constrain((5.0f + 21.0f * hata) * yV5Kazanc, 4.0f, 26.0f);
+    yV4Sonda = 0;
+    yV4SondaBaz = yon;
+    Log.printf("V7 S:%u O:%u G:%u -> %s %.1f derece, e=%.2f K=%.2f\n",
+               (unsigned)yPaketToplam[0], (unsigned)yPaketToplam[1], (unsigned)yPaketToplam[2],
+               yonIsareti > 0 ? "SOL" : "SAG", aciAdim, hata, yV5Kazanc);
+    yV4HedefeDon(yon + yonIsareti * aciAdim);
+  } else {
+    if (yV6AltVar && yV6UstVar) {
+      // Orta noktada taraf bilgisi yoksa aralığın iki çeyreğini sırayla dene.
+      if (yV4Sonda >= 2 || yV6Ust - yV6Alt <= 1.6f) {
+        Log.println(F("V7 aralikta ortak yon bulunamadi; tekrar taraniyor"));
+        yV7TaramaBasla(yon);
+        return;
+      }
+      float oran = yV4Sonda == 0 ? 0.25f : 0.75f;
+      ++yV4Sonda;
+      yV4HedefeDon(yV6Alt + oran * (yV6Ust - yV6Alt));
+      return;
+    }
+    // Eşit yan sinyaller ve eksik orta: yön bilgisi yok; kontrollü sağ-sol sonda.
+    // Sabit merkez çevresinde 12, -12, 24, -24 ... derece; arama sınırlı.
+    if (yV4Sonda >= 10) {
+      Log.println(F("V7 yerel aramada yon bulunamadi; yeniden 360 tarama"));
+      yV7TaramaBasla(yon);
+      return;
+    }
+    if (yV4Sonda == 0) yV4SondaBaz = yon;
+    int8_t isaret = (yV4Sonda % 2 == 0) ? 1 : -1;
+    float aci = 12.0f * (1 + yV4Sonda / 2);
+    ++yV4Sonda;
+    yV4HedefeDon(yV4SondaBaz + (A.yn_ara >= 0 ? 1.0f : -1.0f) * isaret * aci);
+  }
+}
+
+void yV4AdimIsle(float yon, uint32_t t) {
+  const bool sol = yV4Gorur(0, t), orta = yV4Gorur(1, t), sag = yV4Gorur(2, t);
+  const int fark = (int)yPaketToplam[0] - (int)yPaketToplam[2];
+  const bool hizali = sol && orta && sag && abs(fark) < Y_PAKET_FARK;
+  // Default hedefHiz=0: yalnız YAKLAS ve üç doğrulanmış alıcı ileri/geri hız üretebilir.
+  if (yDurum != Y_YERLESTI && yYol() - yYolBas > Y_YOL_MAX) {
+    yanasmaIptal("en uzun yol gidildi, kontak yok");
+    return;
+  }
+  switch (yDurum) {
+    case Y_OLC: {
+      // Tek turu enkoderle say; bu durumda ileri/geri hız asla verilmez.
+      if (yV7DonYon * (yon-yV7BasYon) >= 360.0f) {
+        float hedef;
+        if (yV7Dogrultu(yon,hedef)) yV4HedefeDon(hedef);
+        else {Log.println(F("V7 ilk turda istasyon yok; ters yone yeniden tarama"));yV7TaramaBasla(yon);}
+        break;
+      }
+      hedefDonus = yV7DonYon * fminf(0.30f, 2.0f*fabsf(A.yn_ara));
+      break;
+    }
+    case Y_ARA:
+      if (yV7IlkTarama) { yV7TaramaBasla(yon); break; }
+      // Sabitken tam pencere toplanır.
+      if (yPaketDolu < Y_PAKET_PENCERE) return;
+      if (hizali) {
+        yHedef = yon;
+        yDayanMs = t; yDayanYol = yYol();
+        yV4Adim = yV4Sonda = 0;
+        Log.printf("V7 3 ALICI HIZALI, TAHMINI DOGRULTU %+.2f derece -> DUZ YAKLAS\n", yon);
+        yV5Sifirla();
+        yanasmaDurumu(Y_YAKLAS);
+      } else {
+        yV4Hizala(yon, t);
+      }
+      break;
+    case Y_DON:
+      if (fabsf(yHedef - yon) > Y_V4_TOL) {
+        if (t - yDurumMs > 35000) { yanasmaIptal("yon donusu tamamlanamadi"); break; }
+        yOturmaMs = 0;
+        hedefDonus = yYonTut(yon);
+        // Küçük açıda motorun ölü bölgesinde kalmasın; sadece dönüş durumunda.
+        float altHiz = fminf(yDereceden(3.0f), fabsf(A.yn_ara) * 1.5f);
+        if (fabsf(hedefDonus) < altHiz) hedefDonus = (yHedef > yon ? 1.0f : -1.0f) * altHiz;
+        break;
+      }
+      if (!yOturmaMs) yOturmaMs = t;
+      if (t - yOturmaMs >= 400) yV4OrnekBasla();
+      break;
+    case Y_YAKLAS:
+      if (!yV7Surer(t)) {
+        Log.println(F("V7 DUR: 3 alici birlikte hizali degil"));
+        // Hareket sırasında toplanan paketler farklı açılara ait olabilir.
+        // Önce dur, sonra aynı noktada yeniden ölç; yeni aralığı buradan kur.
+        yV5Sifirla();
+        yV4OrnekBasla();
+        break;
+      }
+      hedefDonus = yYonTut(yon);
+      hedefHiz = A.yn_yon * A.yn_hiz;
+      if (t - yDayanMs > Y_DAYANMA_MS) {
+        if (yDayandi(t)) break;
+        yDayanMs = t; yDayanYol = yYol();
+      }
+      break;
+    case Y_YERLESTI:
+      // Kontak koparsa otomatik ileri hareket YOK; yeniden 3 alıcı doğrulanır.
+      if (!yKontakta() && t - yDurumMs > 1000) {
+        yYolBas = yYol(); yBaslangicMs = t;
+        yV4Adim = yV4Sonda = 0;
+        yV5Sifirla();
+        yV4OrnekBasla();
+      }
+      break;
+    default:
+      yV4OrnekBasla();
+      break;
+  }
+}
+
 // disDongu() içinden 50 Hz çağrılır. Aktifse hedefHiz ve hedefDonus'u belirler.
 void yanasmaAdimi() {
   if (yDurum == Y_YOK) return;
@@ -354,10 +715,12 @@ void yanasmaAdimi() {
   float yon = yRobotYonu();
   uint16_t s, o, g, d;
   irSayilariAl(s, o, g, d);
+  yBozuk += d;
+  if (yV7Kip && yDurum == Y_OLC) yV7HaritaEkle(yon, t, s, o, g);
   uint8_t solYan = A.yn_ters >= 0 ? 0 : 1;   // sol alıcının gösterdiği yan
-  if (s) yPaket(solYan, t, yon);
-  if (g) yPaket(1 - solYan, t, yon);
-  if (o) yPaket(Y_ORTA, t, yon);
+  if (s) { yPaket(solYan, t, yon); yV4SonPaket[0] = t; }
+  if (g) { yPaket(1 - solYan, t, yon); yV4SonPaket[2] = t; }
+  if (o) { yPaket(Y_ORTA, t, yon); yV4SonPaket[1] = t; }
   if (yDurum == Y_ARA || yDurum == Y_OLC) {
     uint8_t i = yDilim(yon);
     yHarSure[i] += (t - yHarMs) / 1000.0f;
@@ -366,13 +729,13 @@ void yanasmaAdimi() {
   }
   yHarMs = t;
   yTopSol += s; yTopOrta += o; yTopSag += g;
-  yBozuk += d;
   if (t - yPencereMs >= 250) {
     float sn = (t - yPencereMs) / 1000.0f;
     yPencereMs = t;
     ySol += 0.5f * (yTopSol / sn - ySol);
     yOrta += 0.5f * (yTopOrta / sn - yOrta);
     ySag += 0.5f * (yTopSag / sn - ySag);
+    yPaketPencereEkle(yTopSol, yTopOrta, yTopSag);
     yTopSol = yTopOrta = yTopSag = 0;
     uint16_t kod[IR_KOMUT_ADET];
     irKodSayilariAl(kod);
@@ -395,6 +758,7 @@ void yanasmaAdimi() {
 
   if (t - yLogMs >= 1000) {
     yLogMs = t;
+    Log.printf("IR 2s paket: S:%u O:%u G:%u pencere:%u/8\n", (unsigned)yPaketToplam[0], (unsigned)yPaketToplam[1], (unsigned)yPaketToplam[2], (unsigned)yPaketDolu);
     Log.printf("yanas %s  sol %.1f orta %.1f sag %.1f paket/s  yon %+.0f hedef %+.0f  yol %.2f m  bozuk %u  sarj %s\n",
                Y_AD[yDurum], ySol, yOrta, ySag, yon, yHedef, yYol() - yYolBas, yBozuk,
                !yKontakGuvenilir ? "olculemiyor" : sarjda() ? "evet" : "hayir");
@@ -402,6 +766,7 @@ void yanasmaAdimi() {
   }
 
   // Kontağa değdi mi (kalibrasyon dışında her adımda bakılır)
+  if (yDurum == Y_YAKLAS) yYaklasti = true;
   if (yKontakGuvenilir && !yYaklasti && sarjda()) {
     yKontakGuvenilir = false;
     Log.println(F("UYARI: robot ilerlemeden sarj gerilimi gorundu. VP bolucusunu kontrol et, olcume bakilmayacak."));
@@ -420,6 +785,14 @@ void yanasmaAdimi() {
   hedefHiz = 0;
   hedefDonus = 0;
 
+  if (yV7Kip) {
+    if (yDurum != Y_YAKLAS && yDurum != Y_YERLESTI && t - yBaslangicMs > Y_V7_SURE_MS) yKenaraGec(yon, "60 s doldu");
+    else yV4AdimIsle(yon, t);
+    sonKomutMs = t;
+    return;
+  }
+
+  // Kenar yöntemi
   switch (yDurum) {
     case Y_ARA:
       if (ikisi) {
@@ -534,5 +907,5 @@ void yanasmaDurumYaz(Stream& s) {
   if (yDurum != Y_YOK)
     s.printf("  %lu s  sol %.1f orta %.1f sag %.1f paket/s", (unsigned long)((millis() - yBaslangicMs) / 1000), ySol,
              yOrta, ySag);
-  s.printf("  eksen %+.1f derece  sarj girisi %.2f V (%s)\n", yEksen, sarjVoltaji(), sarjda() ? "kontakta" : "kontak yok");
+  s.printf("  yontem %s  eksen %+.1f derece  sarj girisi %.2f V (%s)\n", A.yn_v7 > 0.5f ? "V7" : "kenar", yEksen, sarjVoltaji(), sarjda() ? "kontakta" : "kontak yok");
 }

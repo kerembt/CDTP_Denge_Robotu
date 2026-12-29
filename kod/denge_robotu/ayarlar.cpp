@@ -46,6 +46,7 @@ static const AyarTanim TABLO[] = {
   {"yn_ters", &A.yn_ters, 1.0f, "yanasma: sol/sag alici ters takiliysa -1"},
   {"yn_sure", &A.yn_sure, 90.0f, "yanasma: en uzun sure (s), sonra durur"},
   {"yn_cik_m", &A.yn_cik_m, 0.3f, "cik komutunda istasyondan uzaklasma (m)"},
+  {"yn_v7", &A.yn_v7, 1.0f, "yanasma yontemi: 1 V7 (360 tarama), olmazsa kenar; 0 yalniz kenar"},
   {"imu_eksen", &A.imu_eksen, 1.0f, "ileri bakan IMU ekseni (0: X, 1: Y)"},
   {"imu_yon", &A.imu_yon, 1.0f, "one egilince aci + olmali (+1/-1)"},
   {"sol_motor_yon", &A.sol_motor_yon, -1.0f, "+ gucte sol teker ileri (+1/-1)"},
