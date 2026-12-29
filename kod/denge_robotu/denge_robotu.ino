@@ -838,6 +838,7 @@ void durumYaz() {
                 sarjVoltaji(), digitalRead(PIN_IR_SOL) ? "-" : "SINYAL", digitalRead(PIN_IR_SAG) ? "-" : "SINYAL");
   Log.printf("IMU: %s (0x%02X)  okuma hatasi: %lu  dongu gecikmesi: %lu\n", imuVar ? "var" : "YOK", imuVar ? imuKimlik() : 0,
                 (unsigned long)imuHata, (unsigned long)gecikme);
+  imuHataYaz(Log);
   eldivenDurum(Log);
   telefonDurum(Log);
   izlemeDurum(Log);

@@ -17,3 +17,4 @@ bool imuBiasYukle();
 bool imuBiasTakip(float& eski, float& yeni);
 void imuSonHam(int16_t out[7]);           // ax, ay, az, sıcaklık, gx, gy, gz
 void i2cTara(Stream& s);
+void imuHataYaz(Stream& s);

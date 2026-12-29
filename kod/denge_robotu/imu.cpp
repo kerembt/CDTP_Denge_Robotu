@@ -13,13 +13,19 @@ static int16_t ham[7];
 // ESP32'nin donanım I2C sürücüsü hatta bir parazit ya da anlık kopma olunca yaklaşık 1 s kilitleniyordu; bu sürede denge
 // döngüsü durup robot düşüyordu (30 Aralık, pinler çarpınca). Burada hiçbir adım beklemez: hata olursa okuma false
 // döner, hat 9 saat darbesiyle açılır ve 5 ms sonra yeniden okunur.
+static uint32_t i2cSayac[4] = {};   // hata türü: SCL yükselmedi, SDA takılı, sensör onay vermedi, ikinci okumada düzeldi
 static inline void sda(bool y) { gpio_set_level((gpio_num_t)PIN_SDA, y); }
 static inline void bek() { delayMicroseconds(5); }   // yaklaşık 100 kHz, uzun kablo için
 static bool scl(bool y) {
   gpio_set_level((gpio_num_t)PIN_SCL, y);
   if (y) {   // hat yükselmiyorsa (kısa devre, saat uzatma) en çok 200 us bekle
     uint32_t t0 = micros();
-    while (!gpio_get_level((gpio_num_t)PIN_SCL)) if (micros() - t0 > 200) return false;
+    while (!gpio_get_level((gpio_num_t)PIN_SCL)) {
+      if (micros() - t0 < 200) continue;
+      if (gpio_get_level((gpio_num_t)PIN_SCL)) break;   // araya kesme girmiş, hat aslında yükselmiş
+      i2cSayac[0]++;
+      return false;
+    }
   }
   bek();
   return true;
@@ -43,7 +49,8 @@ static void hatAc() {
 }
 static bool basla_() {
   sda(1); bek();
-  if (!scl(1) || !gpio_get_level((gpio_num_t)PIN_SDA)) return false;
+  if (!scl(1)) return false;
+  if (!gpio_get_level((gpio_num_t)PIN_SDA)) { i2cSayac[1]++; return false; }
   sda(0); bek();
   scl(0);
   return true;
@@ -58,6 +65,7 @@ static bool gonder(uint8_t b) {
   sda(1);
   if (!scl(1)) return false;
   bool onay = !gpio_get_level((gpio_num_t)PIN_SDA);
+  if (!onay) i2cSayac[2]++;
   scl(0);
   return onay;
 }
@@ -118,7 +126,10 @@ bool imuBaslat() {
 
 static bool hamOku() {
   uint8_t b[14];
-  if (!oku(0x3B, b, 14)) return false;
+  if (!oku(0x3B, b, 14)) {   // tek seferlik parazit: hemen bir daha dene (1,7 ms)
+    if (!oku(0x3B, b, 14)) return false;
+    i2cSayac[3]++;
+  }
   int16_t h[7];
   for (int i = 0; i < 7; i++) h[i] = (int16_t)((b[2 * i] << 8) | b[2 * i + 1]);
   // Beslemesi bir an kesilen sensör uykuda ve sıfır verir, hat havada kalınca hep -1 okunur: ayarları yeniden yaz
@@ -228,6 +239,11 @@ bool imuBiasTakip(float& eski, float& yeni) {
 
 void imuSonHam(int16_t out[7]) {
   for (int i = 0; i < 7; i++) out[i] = ham[i];
+}
+
+void imuHataYaz(Stream& s) {
+  s.printf("IMU hat hatalari: SCL %lu, SDA %lu, onay yok %lu, ikinci okumada duzelen %lu\n", (unsigned long)i2cSayac[0],
+           (unsigned long)i2cSayac[1], (unsigned long)i2cSayac[2], (unsigned long)i2cSayac[3]);
 }
 
 void i2cTara(Stream& s) {
