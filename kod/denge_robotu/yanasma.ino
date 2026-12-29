@@ -157,8 +157,7 @@ const uint32_t Y_DURDU_MS = 600;     // eğik ve hareketsiz bu kadar kalırsa is
 const uint32_t Y_DURDU_KONTAKSIZ_MS = 1500;  // şarj gerilimi görünmüyorsa daha uzun bekle
 // Çarpma algılama: şarj ölçümü olmasa da robot, ilerlerken hızının kesilmesinden istasyona değdiğini anlar.
 const uint32_t Y_CARPMA_MS = 700;    // hız bu kadar süre düşük kalırsa istasyona değmiştir
-const uint32_t Y_DUZELT_MS = 1500;   // ilerlerken iki yön düzeltmesi arası
-const float Y_SAPMA_MAX = 15.0f;     // derece: ilerlerken toplam düzeltme bundan büyükse yeniden ölç
+const float Y_SAPMA_MAX = 50.0f;     // derece: ilerlerken toplam düzeltme bundan büyükse yeniden ölç
 float yHizOrt = 0, yYakHedef = 0;
 bool ySeyir = false;
 uint32_t yCarpMs = 0, yDuzMs = 0, ySapMs = 0;
@@ -186,7 +185,7 @@ uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
 float yBasEgim = 0;        // derece: istasyona bastırma eğimi, robot durdukça yavaşça artar
-const float Y_BAS_HIZ = 0.12f;   // tur/s: bastırırken hedef hız, robot bundan hızlı gidemez
+const float Y_BAS_HIZ = 0.08f;   // tur/s: bastırırken hedef hız, robot bundan hızlı gidemez
 bool yParGerek = false;    // pin ilk değişte tutmadı: sonraki değişte yüze dik yönü ölç
 bool yDayandiMi = false;   // yaslanınca gövdenin gerçekten durduğu görüldü
 float yParA = 0;
@@ -995,12 +994,15 @@ void yanasmaAdimi() {
       if (yOturmaMs) { yOturmaMs = 0; yDayanMs = t; yDayanYol = yol; }   // sinyal geri geldi
       bool ortak = fabsf(yEksen) < 0.5f * yGenis - 4.0f;
       // Yön düzeltmesi ilerlerken yapılır: istasyonun dibinde durup dönmek pinlere yandan yük bindiriyordu
-      if (ortak && taraf != 0 && t - yDuzMs > Y_DUZELT_MS) {
-        yDuzMs = t;
-        yHedef += taraf * Y_DUZELT;
+      // Bir yan 0.6 s paket almadıysa istasyon öbür yandadır: yavaşlayıp ikisi de görene kadar o yana dön
+      hedefHiz = A.yn_yon * A.yn_hiz;
+      bool sg = yanMs[0][0] && t - yanMs[0][0] < 600, gg = yanMs[1][0] && t - yanMs[1][0] < 600;
+      if (ortak && sg != gg && t - yDurumMs > 1200) {
+        hedefHiz *= 0.6f;
+        hedefDonus = yDereceden(sg ? 7.0f : -7.0f);
+        yHedef = yon;
         if (fabsf(yHedef - yYakHedef) > Y_SAPMA_MAX) { yYenidenOlc(yon, "sol ve sag esitlenemedi"); break; }
       }
-      hedefHiz = A.yn_yon * A.yn_hiz;
       if (A.yn_kapat > 0.5f && yCarpti(t)) { hedefHiz = 0; yaslanBasla(); break; }
       if (yol - yYolBas > Y_YOL_MAX) { yanasmaIptal("en uzun yol gidildi, istasyona varilamadi"); break; }
       if (t - yDayanMs > Y_DAYANMA_MS) {
@@ -1228,7 +1230,7 @@ void yaslanAdimi(uint32_t t) {
   // Eğilince ilerliyorsa önünde istasyon yok: yanlış alarm. Geri çekilmeden aynı yöne devam et.
   if (yYol() - yYasYol >= Y_YASLAN_YOL && !yTuttu) {
     Log.println(F("Onu bos, yaklasmaya devam."));
-    yHedef = yYakHedef;
+    yHedef = yon;
     vIntegral = A.vki > 0 ? yYasBas / A.vki : 0;
     yYaklasBasla();
     return;
@@ -1249,12 +1251,16 @@ void yaslanmaUygula() {
     // verilince robot istasyona koşup çarpıyor ve 10 cm geri sekiyordu.
     float v = A.yn_yon * 0.5f * (vSol + vSag);   // + istasyona doğru
     if (yDurum == Y_YASLAN) {
-      float e = Y_BAS_HIZ - v;
-      yBasEgim = constrain(yBasEgim + 10.0f * e * DT * DIS_DONGU_BOLEN, -1.5f, A.yn_yasla);
-      hedefAci = yYasBas + A.yn_yon * (1.5f * A.vkp * e + yBasEgim);
+      // Eğim yalnız robot istasyona dayalı ve duruyorken artar. Geri sektiyse sıfırlanır, robot yavaşça geri gelir.
+      // Sekme sırasında da artınca robot kendini tekrar ileri atıyor ve durmadan çarpıyordu.
+      const float dt = DT * DIS_DONGU_BOLEN;
+      bool dayali = fabsf(v) < 0.10f && yYol() > yYasYol - 0.025f;
+      if (dayali) yBasEgim = fminf(yBasEgim + 1.2f * dt, A.yn_yasla);
+      else yBasEgim -= constrain(yBasEgim, -6.0f * dt, 6.0f * dt);
+      hedefAci = yYasBas + A.yn_yon * (A.vkp * (Y_BAS_HIZ - v) + yBasEgim);
     } else {   // çekme: bastırmadan geriye eğilmeye yavaş geçiş, ani hareket tutan pini de koparıyor
       float p = constrain((t - yDurumMs) / (0.8f * Y_CEK_MS), 0.0f, 1.0f);
-      float ilk = 1.5f * A.vkp * Y_BAS_HIZ + yBasEgim;
+      float ilk = A.vkp * Y_BAS_HIZ + yBasEgim;
       hedefAci = yYasBas + A.yn_yon * (ilk * (1.0f - p) - Y_CEK_EGIM * p + A.vkp * (-0.10f * p - v));
     }
     hedefAci = constrain(hedefAci, -A.max_egim, A.max_egim);
