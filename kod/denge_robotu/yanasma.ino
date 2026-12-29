@@ -221,6 +221,8 @@ const uint8_t Y_PIL_DENEME = 5;      // bu kadar denemede yükselmediyse istasyo
 const float Y_PIL_KAY[] = {0.010f, -0.020f, 0.030f, -0.040f, 0.020f};   // m: yan alıcılar eşitken denenecek kaymalar (+ sola)
 float yPilRef = 0, yPilTop = 0, yPilYol = 0;   // yPilYol: yaklaşırken pilin yavaş ortalaması
 uint16_t yPilN = 0;
+const uint32_t Y_SUS_MS = 90000;     // istasyon susarsa dayalı beklenecek en uzun süre
+bool yPilSus = false;
 uint32_t yPilBas = 0;                // 0: robot daha durulmadı
 uint8_t yPilDeneme = 0;
 float yBasX = 0, yBasY = 0;   // yönün ilk ölçüldüğü yer (enkoder konumu)
@@ -473,7 +475,7 @@ void yanasmaCik() {
   hareketBaslat(H_DUZ, -A.yn_yon * A.yn_cik_m);
 }
 
-void yYanOlc(float genis) { if (genis > 50.0f && genis < 100.0f) yKenarTan = tanf(0.5f * genis * PI / 180.0f) + 0.06f; }
+void yYanOlc(float genis) { if (genis > 50.0f && genis < 100.0f) yKenarTan = constrain(tanf(0.5f * genis * PI / 180.0f) + 0.06f, 0.75f, 1.0f); }
 
 // Robot istasyona değdiği anda verici robotun ne kadar yanında, m (+ solda)
 float yYanKacik(uint32_t t) {
@@ -530,6 +532,7 @@ bool yYanDuzelt(uint32_t t, float enAz) {
     int p0 = yPaketToplam[A.yn_ters >= 0 ? 0 : 2], p1 = yPaketToplam[A.yn_ters >= 0 ? 2 : 0];
     if (p0 >= 5 && 2 * p1 <= p0) m = Y_YAN_AZ;
     else if (p1 >= 5 && 2 * p0 <= p1) m = -Y_YAN_AZ;
+    if (yYanDeneme > 0 && m * yYanSon > 0) m *= 1.5f;   // aynı yana ikinci kez: az gelmiş
   }
   if (enAz > 0) m = constrain(m, enAz, 0.025f);
   else if (enAz < 0) m = constrain(m, -0.025f, enAz);
@@ -650,6 +653,7 @@ bool yKacma(uint32_t t) {
 void yBirak() {
   motorEtkin(false);
   yPilRef = yPilTop = yPilN = yPilBas = 0;
+  yPilSus = false;
   hedefHiz = hedefDonus = 0;
   yCx = yPx; yCy = yPy;
   yYasYol = yYol();
@@ -701,6 +705,21 @@ void yBirakAdimi(uint32_t t) {
       yKacmaMs = t + 1500;
       return;
     }
+  }
+  // Üç alıcı da sustuysa robot kaymamıştır, istasyonun elektriği kesilmiştir. Kalkıp aramak boşuna: dayalı bekle.
+  static uint32_t susMs = 0;
+  uint32_t so = t - yanMs[Y_ORTA][0], enAz = min(s0, min(s1, so)), enCok = max(s0, max(s1, so));
+  bool sustu = enAz > 1500 && enCok - enAz < 800;   // üçü aynı anda sustu (yana kayınca tek tek susarlar)
+  if (sustu && t - yPilBas < Y_SUS_MS) {
+    if (!susMs) { susMs = t; Log.println(F("Istasyon sustu (beslemesi kesilmis olabilir), dayali bekliyor.")); }
+    yPilSus = true;
+    return;
+  }
+  susMs = 0;
+  if (yPilSus) {   // istasyon geri geldi: ölçüme baştan başla
+    yPilSus = false;
+    yPilBas = t; yPilTop = yPilN = 0;
+    return;
   }
   if (A.yn_pil > 0 && pil > 8.0f && pil < Y_PIL_DOLU && !yKontakta()) {
     uint32_t gecen = t - yPilBas;
