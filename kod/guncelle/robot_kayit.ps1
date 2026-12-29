@@ -5,6 +5,31 @@ $kom = Join-Path $PSScriptRoot "komut.txt"
 Set-Content -Path $log -Value ("Kayit basladi {0}" -f (Get-Date)) -Encoding UTF8
 if (Test-Path $kom) { Clear-Content $kom }
 function Yaz($m) { Write-Host $m; Add-Content -Path $log -Value $m -Encoding UTF8 }
+# komut.txt icine "!yukle" yazilinca build klasorundeki yazilimi Bluetooth'tan yukler (robot yatik ve durmus olmali)
+function Yukle($p) {
+  $f = Get-ChildItem -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "denge_robotu\build") -Recurse -Filter "denge_robotu.ino.bin" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $veri = [IO.File]::ReadAllBytes($f.FullName)
+  $md5 = (Get-FileHash -Algorithm MD5 $f.FullName).Hash.ToLower()
+  Yaz ("YUKLEME basliyor: {0} bayt, {1}" -f $veri.Length, $md5)
+  $p.ReadTimeout = 15000
+  $p.NewLine = "`n"
+  $null = $p.ReadExisting()
+  $p.Write("guncelle $($veri.Length) $md5`n")
+  function Bekle($on) { while ($true) { $s = $p.ReadLine().Trim(); if ($s -like "OTA HATA*") { throw $s }; if ($s -like "$on*") { return $s } } }
+  $null = Bekle "OTA HAZIR"
+  $g = 0; $yz = 0; $bas = Get-Date
+  while ($g -lt $veri.Length) {
+    $n = [Math]::Min(480, $veri.Length - $g)
+    $p.Write($veri, $g, $n)
+    $g += $n
+    $ok = Bekle "OTA OK"
+    if ($ok -ne "OTA OK $g") { throw "sira hatasi: $ok" }
+    $y = [int](100 * $g / $veri.Length)
+    if ($y -ge $yz + 10) { $yz = $y; Yaz ("YUKLEME %{0}" -f $y) }
+  }
+  $null = Bekle "OTA BITTI"
+  Yaz ("YUKLEME BASARILI, {0:N0} saniye. Robot yeniden basliyor." -f ((Get-Date) - $bas).TotalSeconds)
+}
 while ($true) {
   $sp = $null
   try {
@@ -24,7 +49,7 @@ while ($true) {
       if ((Test-Path $kom) -and (Get-Item $kom).Length -gt 0) {
         $satirlar = Get-Content $kom
         Clear-Content $kom
-        foreach ($s in $satirlar) { if ($s.Trim()) { $sp.Write($s.Trim() + "`n"); Yaz ("> " + $s.Trim()); Start-Sleep -Milliseconds 300 } }
+        foreach ($s in $satirlar) { if ($s.Trim() -eq "!yukle") { Yukle $sp; throw "yukleme bitti, yeniden baglaniliyor" } elseif ($s.Trim()) { $sp.Write($s.Trim() + "`n"); Yaz ("> " + $s.Trim()); Start-Sleep -Milliseconds 300 } }
       }
       if (((Get-Date) - $sonVeri).TotalSeconds -gt 20) { $sp.Write("durum`n"); $sonVeri = Get-Date }
     }

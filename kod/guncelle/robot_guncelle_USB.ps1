@@ -14,10 +14,11 @@ $port = $Matches[1]
 $bin = Get-ChildItem -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "denge_robotu\build") -Recurse -Filter "denge_robotu.ino.bin" -ErrorAction SilentlyContinue |
        Sort-Object LastWriteTime -Descending | Select-Object -First 1
 $sec = Join-Path $PSScriptRoot "boot_app0.bin"
+$bol = Join-Path $PSScriptRoot "bolumler_min_spiffs.bin"   # iki yazilim bolumu: Bluetooth'tan yukleme icin gerekli
 $arac = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Arduino15\packages\esp32\tools\esptool_py") -Recurse -Filter "esptool.exe" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $bin)  { Write-Output "GUNCELLEME YAPILMADI: yazilim dosyasi (denge_robotu.ino.bin) bulunamadi."; exit 1 }
-if (-not (Test-Path $sec)) { Write-Output "GUNCELLEME YAPILMADI: boot_app0.bin bulunamadi."; exit 1 }
+if (-not (Test-Path $sec) -or -not (Test-Path $bol)) { Write-Output "GUNCELLEME YAPILMADI: boot_app0.bin bulunamadi."; exit 1 }
 if (-not $arac) { Write-Output "GUNCELLEME YAPILMADI: esptool.exe bulunamadi (Arduino IDE'de esp32 paketi kurulu olmali)."; exit 1 }
 
 Write-Output ("Dosya : {0}" -f $bin.FullName)
@@ -30,14 +31,16 @@ Write-Output "Yaziliyor, yaklasik 2 dakika. 'Connecting....' yazisinda takilirsa
 # Klasor adindaki Turkce harfler araca sorun cikarmasin diye dosyalar gecici klasore kopyalanir
 $gecBin = Join-Path $env:TEMP "gr43_yazilim.bin"
 $gecSec = Join-Path $env:TEMP "gr43_boot_app0.bin"
+$gecBol = Join-Path $env:TEMP "gr43_bolumler.bin"
 Copy-Item -LiteralPath $bin.FullName -Destination $gecBin -Force
 Copy-Item -LiteralPath $sec -Destination $gecSec -Force
+Copy-Item -LiteralPath $bol -Destination $gecBol -Force
 $env:PYTHONIOENCODING = "utf-8:replace"
 
 $surum = (& $arac.FullName version 2>&1 | Out-String)
 $komut = "write_flash"
 if ($surum -match 'v([5-9]|\d\d)\.') { $komut = "write-flash" }
-& $arac.FullName --chip esp32 --port $port --baud 115200 $komut 0xe000 $gecSec 0x10000 $gecBin 2>&1 |
+& $arac.FullName --chip esp32 --port $port --baud 115200 $komut 0x8000 $gecBol 0xe000 $gecSec 0x10000 $gecBin 2>&1 |
   ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\s*Writing at .*(\d\d?|\d\.\d) ?%' -or $_ -match '\b[05]0(\.0)? ?%' }
 if ($LASTEXITCODE -ne 0) {
   Write-Output ("GUNCELLEME YAPILMADI: esptool hata kodu {0}. Arduino IDE seri ekrani aciksa kapat, tekrar dene." -f $LASTEXITCODE)

@@ -1,5 +1,6 @@
 #include "ota.h"
 #include <Update.h>
+#include "esp_ota_ops.h"
 
 static bool hata(Stream& k, const char* sebep) {
   k.printf("OTA HATA %s\n", sebep);
@@ -10,6 +11,9 @@ static bool hata(Stream& k, const char* sebep) {
 bool otaCalistir(Stream& kanal, uint32_t boyut, const char* md5) {
   if (boyut == 0) return hata(kanal, "boyut 0");
   if (!md5 || strlen(md5) != 32) return hata(kanal, "md5 32 karakter olmali");
+  // Kart "Huge APP" bölümlemesiyle yüklendiyse tek yazılım bölümü vardır; üstüne yazmak kartı çökertir
+  if (esp_ota_get_next_update_partition(NULL) == esp_ota_get_running_partition())
+    return hata(kanal, "tek yazilim bolumu var: bir kez USB ile robot_guncelle_USB.bat calistir");
   if (!Update.begin(boyut)) {
     // En sık sebep: bölümleme OTA'sız (Huge APP) ya da yazılım 1.9 MB'tan büyük
     return hata(kanal, "yer yok: Partition Scheme 'Minimal SPIFFS (OTA)' olmali");
