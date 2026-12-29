@@ -33,8 +33,9 @@ function Yukle($p) {
 while ($true) {
   $sp = $null
   try {
-    $k = Get-CimInstance Win32_PnPEntity | Where-Object { $_.DeviceID -match '^BTHENUM.*00001101.*9454C5D0' } | Select-Object -First 1
-    if (-not ($k.Name -match '(COM\d+)')) { throw "Robotun Bluetooth portu yok, denge_43 ile esles" }
+    $hepsi = @(Get-CimInstance Win32_PnPEntity | Where-Object { $_.DeviceID -match '^BTHENUM.*00001101' })
+    $k = $hepsi | Where-Object { $_.DeviceID -match '9454C5D0' -and $_.Name -match 'COM\d+' } | Select-Object -First 1
+    if (-not ($k.Name -match '(COM\d+)')) { throw ("Robotun Bluetooth portu yok, denge_43 kaydini silip yeniden esles. Portlar: " + ([System.IO.Ports.SerialPort]::GetPortNames() -join ',')) }
     $port = $Matches[1]
     $sp = New-Object System.IO.Ports.SerialPort $port, 115200, 'None', 8, 'One'
     $sp.WriteTimeout = 5000
