@@ -66,4 +66,4 @@ constexpr const char* WIFI_AG_ADI = "CDTP-ROBOT-GR43";
 constexpr const char* WIFI_AG_SIFRE = "cdtp2026";        // en az 8 karakter
 constexpr uint16_t WIFI_IZLEME_PORT = 8080;
 constexpr uint32_t IZLEME_GUNCELLEME_MS = 100;           // değer güncelleme ve olay denetimi (gönderim 1 Hz, olaylar anında)
-constexpr bool SARJ_ALGILAMA_BAGLI = false;              // VP şarj bölücüsü takılınca true: "chg" alanı ve CHG_ON/OFF olayları gider
+constexpr bool SARJ_ALGILAMA_BAGLI = true;              // VP şarj bölücüsü takılınca true: "chg" alanı ve CHG_ON/OFF olayları gider

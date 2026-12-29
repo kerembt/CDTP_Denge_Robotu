@@ -75,6 +75,7 @@ void setup() {
 
   Log.println();
   Log.println(F("=== CDTP Denge Robotu ==="));
+  Log.println(F("Yazilim derleme tarihi: " __DATE__ " " __TIME__));
   imuVar = imuBaslat();
   if (!imuVar) {
     Log.println(F("UYARI: IMU cevap vermiyor. 'i2c' ile tara. Denge baslatilamaz."));
@@ -495,7 +496,7 @@ void dugmeVeLed() {
     islendi = false;
   } else if (basmaBaslangic == 0) {
     basmaBaslangic = millis();
-  } else if (!islendi && millis() - basmaBaslangic >= DUGME_TUTMA_MS && test == T_YOK) {
+  } else if (!islendi && millis() - basmaBaslangic >= DUGME_TUTMA_MS && (test == T_YOK || test == T_IR)) {
     islendi = true;
     if (durum == DENGE) dur();
     else basla();
@@ -521,7 +522,9 @@ float yonluSayim(int taraf, int32_t fark) {
 }
 
 void testBasla(const char* tur, const char* a2, const char* a3) {
-  if (durum == DENGE) { Log.println(F("Once 'dur' yaz.")); return; }
+  // IR testi motorlara dokunmaz, robot dengedeyken de yapılabilir (motor paraziti böyle ölçülür)
+  bool irTesti = tur && !strcmp(tur, "ir");
+  if (durum == DENGE && (!irTesti || yanasmaAktif())) { Log.println(F("Once 'dur' yaz.")); return; }
   if (!tur) { Log.println(F("test imu | enk | pil | ir | motor <sol|sag|iki> [guc] | olu <sol|sag>")); return; }
   testSayac = 0;
   testBasSol = enkSol();
@@ -760,6 +763,7 @@ void yardim() {
 void durumYaz() {
   int16_t r[7];
   imuSonHam(r);
+  Log.println(F("yazilim derleme tarihi: " __DATE__ " " __TIME__));
   Log.printf("durum: %s   motor EN: %s\n", DURUM_AD[durum], motorEtkinMi() ? "acik" : "kapali");
   Log.printf("egim: %.2f (ham aci %.2f, ofset %.2f)  hiz: %.1f d/s  hedef egim: %.2f\n",
                 aci - A.ofset, aci, A.ofset, aciHizi, hedefAci);

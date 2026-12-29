@@ -5,7 +5,7 @@
 
 // Eldivenin MAC adresi (eldiven kodu açılışta "Eldiven STA MAC" olarak yazar).
 // Sadece bu adresten gelen paketler kabul edilir.
-static const uint8_t ELDIVEN_MAC[6] = {0x38, 0x3E, 0x51, 0xC2, 0x4E, 0x7C};
+static const uint8_t ELDIVEN_MAC[6] = {0x30, 0x76, 0xF5, 0x92, 0x31, 0xAC};
 
 static portMUX_TYPE kilit = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t sonPaket[PACKET_SIZE] = {0, INVALID_ANGLE, INVALID_ANGLE};

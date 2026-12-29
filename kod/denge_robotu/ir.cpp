@@ -15,6 +15,10 @@ struct IrKanal {
   volatile uint16_t dogru;
   volatile uint16_t diger;
   volatile uint16_t kod[IR_KOMUT_ADET];
+  volatile bool seviye;        // sonKenar'dan beri geçerli seviye
+  volatile bool bekleyenVar;   // biten ama henüz işlenmeyen darbe
+  volatile bool bekleyenLow;
+  volatile int64_t bekleyenBas;
 };
 
 static IrKanal kanal[3] = {
@@ -24,20 +28,18 @@ static IrKanal kanal[3] = {
 };
 static bool acik = false;
 
+// Bundan kısa darbeler parazit sayılır (NEC'te en kısa darbe 562 us). Motorlar çalışırken alıcı kablolarına
+// binen kısa iğneler eskiden bütün çerçeveyi bozuyordu.
+constexpr int32_t PARAZIT_US = 150;
+
 static inline bool IRAM_ATTR pinOku(uint8_t p) {
   return p < 32 ? (GPIO.in >> p) & 1 : (GPIO.in1.val >> (p - 32)) & 1;
 }
 
 static inline bool IRAM_ATTR araliktaMi(int32_t t, int32_t alt, int32_t ust) { return t >= alt && t <= ust; }
 
-static void IRAM_ATTR irKesme(void* arg) {
-  IrKanal* k = (IrKanal*)arg;
-  int64_t simdi = esp_timer_get_time();
-  int32_t t = (int32_t)(simdi - k->sonKenar);
-  k->sonKenar = simdi;
-  bool seviye = pinOku(k->pin);   // kenardan sonraki seviye
-  bool bitenLow = seviye;          // HIGH'a çıktıysa biten süre LOW (ışık) idi
-
+// Süzgeçten geçmiş bir darbeyi (LOW ya da HIGH, süresi t) çerçeveye işler.
+static void IRAM_ATTR irDarbe(IrKanal* k, bool bitenLow, int32_t t) {
   if (t > 15000) k->durum = 0;     // uzun boşluk: yeni çerçeve
 
   switch (k->durum) {
@@ -80,11 +82,36 @@ static void IRAM_ATTR irKesme(void* arg) {
   }
 }
 
+// Kenar kesmesi. Biten darbe hemen işlenmez, arkasından gelen darbenin parazit olmadığı görülünce işlenir.
+// Araya kısa bir iğne girerse iğne atılır, önceki darbe kaldığı yerden sürer.
+static void IRAM_ATTR irKesme(void* arg) {
+  IrKanal* k = (IrKanal*)arg;
+  int64_t simdi = esp_timer_get_time();
+  bool yeni = pinOku(k->pin);         // kenardan sonraki seviye
+  if (yeni == k->seviye) return;      // iğne kesmeden kısa sürdü, seviye değişmedi
+  int64_t t = simdi - k->sonKenar;
+  k->seviye = yeni;
+  if (t < PARAZIT_US && k->bekleyenVar) {
+    k->sonKenar = k->bekleyenBas;     // iğneyi yok say: bekleyen darbe devam ediyor
+    k->bekleyenVar = false;
+    return;
+  }
+  if (k->bekleyenVar) {
+    int64_t tb = k->sonKenar - k->bekleyenBas;
+    irDarbe(k, k->bekleyenLow, tb > 1000000 ? 1000000 : (int32_t)tb);
+  }
+  k->bekleyenVar = true;
+  k->bekleyenLow = yeni;              // HIGH'a çıktıysa biten darbe LOW (ışık) idi
+  k->bekleyenBas = k->sonKenar;
+  k->sonKenar = simdi;
+}
+
 void irAc() {
   if (acik) return;
   for (auto& k : kanal) {
     pinMode(k.pin, INPUT);
     k.durum = 0; k.dogru = 0; k.diger = 0; k.sonKenar = esp_timer_get_time();
+    k.seviye = pinOku(k.pin); k.bekleyenVar = false;
     for (auto& c : k.kod) c = 0;
     attachInterruptArg(digitalPinToInterrupt(k.pin), irKesme, &k, CHANGE);
   }

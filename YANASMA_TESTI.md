@@ -1,6 +1,8 @@
 # Otonom yanaşma: kurulum, yükleme ve test
 
-Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. Kod derlendi ama robotta henüz denenmedi. İlk denemeyi bu sırayla yapın.
+Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. 29.12.2026 sürümü: Hasan'ın 25 Aralık'ta yazdığı yeni yanaşma, IR parazit süzgeci ve şarj ölçümü denetimi birleştirildi. Birleşik sürüm derlendi ama robotta henüz denenmedi. Denemeyi bu sırayla yapın.
+
+**Denerken eldiveni kapatın.** Eldiven açıkken robot yanaşmayı başlatmaz, başlamışsa iptal eder.
 
 ## 1. Gerekenler
 
@@ -10,8 +12,8 @@ Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. 
   - Robot tarafındaki şarj kontağının artısı (rölenin ve sigortanın **önü**, istasyondan 5 V gelen nokta) → **10 kΩ** → ESP32 **VP (GPIO36)** pini
   - VP pini → **18 kΩ** → GND
   - 5 V gelince VP'de yaklaşık 3.2 V olur. Robot 3.5 V üstü kontak gerilimini "kontakta" sayar.
-  - Bu bağlanmazsa yanaşma yine çalışır ama robot kontağa değdiğini anlamaz. İlerlemeye çalışır, süre dolunca (90 s) durur.
-  - Bağladıktan sonra `kod/denge_robotu/config.h` içinde `SARJ_ALGILAMA_BAGLI = false;` satırını `true` yapın. Bu sadece mobil uygulamaya şarj bilgisinin gitmesi için.
+  - Bu bağlanmazsa robot kontağa değdiğini ölçemez. İstasyona dayanıp 4-8 saniye ilerleyemeyince durur, şarjın başladığını ışıktan siz kontrol edersiniz.
+  - `kod/denge_robotu/config.h` içinde `SARJ_ALGILAMA_BAGLI` şu an `true`, mobil uygulamaya şarj bilgisi gider. Bölücü takılı değilse `false` yapın, yoksa uygulama yanlış şarj bilgisi gösterebilir.
 
 ## 2. Kodu robota yükleme
 
@@ -35,10 +37,12 @@ Kablosuz yükleme de mümkün (`kod/guncelle/robot_guncelle_COM11.bat`), ama rob
 Her adımda robotun yanında durun. Yanaşma sırasında herhangi bir sorun olursa seri ekrana `dur` yazın ya da telefondan DUR'a basın, ya da robotu tutun (30° eğilince motorlar kesilir).
 
 1. **Alıcı testi (robot dururken).** Seri ekrana `test ir` yazın. Verici karşıdayken üç alıcı da paket almalı, alt satırda hangi koddan (0x45, 0x46, 0x47) kaç paket geldiği yazar. Enter ile bitirin.
+   - Sonra robotu BOOT ile dengeye alıp aynı testi tekrarlayın. Dengedeyken paket sayısı çok düşüyor ya da "bozuk" sayısı artıyorsa sorun motor parazitidir: alıcı kablolarını motor kablolarından uzaklaştırın.
 2. **Kontak testi.** İstasyonun 5 V'unu kontaklara elle değdirin, `durum` yazın. Son satırda "sarj girisi ... V (kontakta)" görünmeli. 3.5 V'un altındaysa bölücüyü kontrol edin.
 3. **Yanaşma.** Robotu istasyona 30 cm uzağa, yaklaşık karşısına koyun. BOOT tuşuyla dengeye alın. Seri ekrana `yanas` yazın ya da telefondaki kumanda sayfasında **İSTASYONA GİT**'e basın.
-   - Robot saniyede bir şöyle bir satır yazar: `yanas YAKLAS sol 4.0 orta 4.0 sag 3.5 paket/s hata -0.06 sarj hayir`
-   - Sırası: ARA (sinyal yoksa yerinde sola döner) → HIZALA (istasyona döner) → YAKLAS (yavaşça ilerler) → YERLESTI (kontakta durur).
+   - Robot saniyede bir şöyle bir satır yazar: `yanas YAKLAS sol 4.0 orta 4.0 sag 3.5 paket/s yon +12 hedef +13 yol 0.10 m bozuk 0 sarj hayir`
+   - Sırası: ARA (istasyonu görene kadar yerinde döner), OLC (sol ve sağ alıcının gördüğü aralığın iki kenarını ölçer), DON (aralığın ortasına döner), YAKLAS (yavaşça ilerler), YERLESTI (kontakta durur). Robotun önce istasyondan öteye dönmesi normaldir, kenarı ölçüyor.
+   - Robot hep aynı tarafa kayık yanaşıyorsa: robotu elle tam istasyona çevirip dengedeyken `yanas kalib` yazın. Farkı kendisi ölçüp kaydeder.
 4. **Çıkış.** Yerleşince `cik` yazın ya da **İSTASYONDAN ÇIK**'a basın. Robot 0.3 m geri gider.
 
 ## 4. Ayarlanabilecekler
@@ -48,13 +52,13 @@ Hepsi `set <ad> <deger>` ile değişir, `kaydet` ile kalıcı olur.
 | Ayar | Varsayılan | Ne zaman değiştirilir |
 |---|---|---|
 | yn_yon | 1 | Kontaklar ve alıcılar robotun **arkasındaysa** -1 yapın, robot istasyona geri geri yaklaşır. |
-| yn_ters | 1 | Robot istasyonun tersine dönüyorsa -1 yapın (sol ve sağ alıcı ters takılmış ya da alıcılar arkada). |
+| yn_ters | 1 | Alıcı kartı ters takıldıysa (sol ile sağ yer değiştirdiyse) -1 yapın. Kontrolü: `test ir` açıkken alıcıların baktığı yöne bakıp vericiyi sağınıza koyun. "SAGA DON" yazıyorsa 1 kalır, "SOLA DON" yazıyorsa -1. |
 | yn_hiz | 0.25 | Yaklaşma hızı, tur/s (yaklaşık 5 cm/s). Kontağa sert çarpıyorsa düşürün, çok yavaşsa artırın. |
 | yn_ara | 0.15 | Arama dönüş hızı. Sinyali kaçırıp dönüp duruyorsa düşürün. |
-| yn_kp | 0.4 | Yaklaşırken yön düzeltme kazancı. Sağa sola salınıyorsa düşürün, istasyonu ıskalıyorsa artırın. |
+| yn_kp | 0.4 | Yön tutma kazancı. Sağa sola salınıyorsa düşürün. |
 | yn_sure | 90 | Bu kadar saniyede yerleşemezse durur. |
 | yn_cik_m | 0.3 | Çıkışta gidilecek mesafe (m). |
 
 ## 5. Sonuçları bildirin
 
-Seri ekrandaki "yanas ..." satırlarını kopyalayıp Kerem'e gönderin. Özellikle robot hangi durumda takıldı, paket sayıları ne kadardı, kontakta "evet" oldu mu.
+Seri ekrandaki "yanas ..." satırlarını kopyalayıp Kerem'e gönderin. `durum` yazınca çıkan yazılım derleme tarihini de ekleyin. Özellikle robot hangi durumda takıldı, paket sayıları ne kadardı, kontakta "evet" oldu mu.

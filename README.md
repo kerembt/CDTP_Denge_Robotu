@@ -37,7 +37,7 @@ Bu belgede kısaltma yok: her parça kendi adıyla yazıldı. Wago'lar işlevine
 | Regülatör | LM2596, çıkışı 5.0 V'a ayarlı | Orta kat |
 | Şarj modülü | A0831 (5 V → 12.6 V) | Orta kat |
 | Voltmetre | A0926 | Üst kat |
-| IR alıcı × 2 | TSOP38238 (VS'ye 100 Ω seri, VS–GND arası 4.7 µF) | Üst kat |
+| IR alıcı × 3 | TSOP38238 (VS'ye 100 Ω seri, VS–GND arası 4.7 µF) | Üst kat |
 | Acil stop | NC kontaklı buton | Üst kat |
 | Açma/kapama anahtarı | Rocker anahtar | Gövde yüzeyi |
 | Şarj pogo pini | 2 pinli manyetik pogo | Gövde arkası |
@@ -112,6 +112,7 @@ Pin isimleri kartın / shield'in üstündeki yazıya göredir. Sıraya göre de�
 | D4 | Acil stop butonunun bir NC vidası | Üst |
 | D34 | Sol IR alıcının OUT bacağı | Üst |
 | D35 | Sağ IR alıcının OUT bacağı | Üst |
+| D13 | Orta IR alıcının OUT bacağı | Üst |
 | VP (GPIO36) | Şarj algılama: 10k ve 18k direncin birleştiği nokta | Orta |
 | VN (GPIO39) | Pil ölçümü: 100k ve 27k direncin birleştiği nokta | Orta |
 | 3V3 | 3.3V Wago'su | Orta |
@@ -119,7 +120,7 @@ Pin isimleri kartın / shield'in üstündeki yazıya göredir. Sıraya göre de�
 | VIN | Regülatörün OUT+ ucu (5 V) | Orta |
 | GND (VIN yanındaki) | Regülatörün OUT− ucu | Orta |
 
-Kullanılmayacak pinler: D6–D11 (flash), D0, D2, D5, D12, D15, TX0, RX0, TX2, RX2, D13.
+Kullanılmayacak pinler: D6–D11 (flash), D0, D2, D5, D12, D15, TX0, RX0, TX2, RX2.
 
 ---
 
