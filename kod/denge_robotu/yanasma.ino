@@ -190,7 +190,6 @@ int8_t yOrtala = 0;        // yaklaşırken ortalama dönüşünün yönü (0: y
 // ikisi de vericiyi kaybeder. Verici ortadaysa aynı anda, bir yandaysa ters yandaki alıcı daha erken kaybeder.
 // Kaybettikleri yerler ile değilen yer arasındaki yoldan robotun kaç cm yanda kaldığı hesaplanır.
 const float Y_ALICI_YAN = 0.030f;    // m: yan alıcının ortaya uzaklığı
-const float Y_ALICI_ON = 0.025f;     // m: istasyona değince alıcı ile verici arasındaki uzaklık
 const float Y_YAN_TAMAM = 0.008f;    // m: bundan az kaçıklık kabul
 const uint8_t Y_YAN_MAX = 3;         // en fazla yana düzeltme
 float yPktYol[2] = {0, 0};           // her yanın son paketi geldiğinde gidilen yol
@@ -463,7 +462,7 @@ float yYanKacik(uint32_t t) {
   for (uint8_t i = 0; i < 2; i++) {
     float geri = bas - yPktYol[i];
     kayip[i] = t - yanMs[i][0] > 600 && geri > 0.010f;
-    d[i] = (kayip[i] ? geri : 0) + Y_ALICI_ON;
+    d[i] = (kayip[i] ? geri : 0) + A.yn_ali;
   }
   if (!kayip[0] && !kayip[1]) return 0;
   float m;

@@ -33,6 +33,7 @@ uint8_t imuKimlik() {
 
 bool imuBaslat() {
   Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.setTimeOut(5);        // ms: takılan bir okuma denge döngüsünü 50 ms bekletmesin
   Wire.setClock(100000);  // uzun kablo icin 100 kHz (Kerem robotu)
   delay(20);
   if (!yaz(0x6B, 0x80)) return false;  // reset
