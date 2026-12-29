@@ -523,6 +523,12 @@ void yBirakAdimi(uint32_t t) {
   if (!durgun) yDurumMs = t;
   if (t - yDurumMs < Y_BIRAK_MS) return;
   bool olculur = yOlculur() && yKontakta();
+  if (A.yn_vp > 0.5f && !yKontakta()) {   // yaslandı ama pin tutmadı: kalk, ortala, yeniden dene
+    motorEtkin(true);
+    if (!yNorVar) { yNor = yRobotYonu(); yNorVar = true; }
+    yGeriBasla("pin tutmadi (gerilim yok)");
+    return;
+  }
   motorDurdur();
   yBitir();
   durum = SARJDA;
@@ -941,8 +947,10 @@ void yanasmaAdimi() {
   hedefDonus = 0;
 
   // İstasyona değdi: hemen yaslan (kontağın kesintisiz sürmesini bekleme)
-  if (A.yn_kapat > 0.5f && !yKalibre && yYaklasti && yKontakGuvenilir && yDurum < Y_YASLAN && sarjVoltaji() > Y_DEGME_V)
-    yaslanBasla();
+  if (A.yn_kapat > 0.5f && !yKalibre && yYaklasti && yKontakGuvenilir && yDurum <= Y_YASLAN && sarjVoltaji() > Y_DEGME_V) {
+    if (A.yn_vp > 0.5f) yBirak();   // pin değdi: motorları hemen bırak
+    else if (yDurum != Y_YASLAN) yaslanBasla();
+  }
   if (yDurum >= Y_YASLAN) {
     if (yDurum == Y_YASLAN) yaslanAdimi(t);
     else if (yDurum == Y_CEK) yCekAdimi(t);

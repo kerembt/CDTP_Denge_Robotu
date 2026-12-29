@@ -49,7 +49,7 @@ constexpr uint32_t ELDIVEN_ZAMAN_ASIMI_MS = 1000; // eldivenden bu kadar süre p
 constexpr float PIL_BOLUCU = (100.0f + 27.0f) / 27.0f;   // 12.6 V -> 2.68 V
 constexpr float SARJ_BOLUCU = (10.0f + 18.0f) / 18.0f;   // 5 V -> 3.2 V (ADC ~3.1 V'ta doyar)
 constexpr float NOMINAL_VOLTAJ = 12.0f;                  // PWM bu voltaja göre ölçeklenir
-constexpr float SARJ_ESIGI = 3.5f;                       // pogo pinde bundan fazlası = şarjda
+constexpr float SARJ_ESIGI = 3.0f;                       // pogo pinde bundan fazlası = şarjda
 constexpr float PIL_BOS_VOLTAJ = 9.0f;                   // 3S Li-ion: %0 (hücre başı 3.0 V)
 constexpr float PIL_DOLU_VOLTAJ = 12.6f;                 // 3S Li-ion: %100 (hücre başı 4.2 V)
 

@@ -77,3 +77,9 @@ Seri ekrandaki "yanas ..." satırlarını kopyalayıp Kerem'e gönderin. `durum`
 - Yazılım artık şarj gerilimini görmese de (VP bölücüsü takılı değilken) ilerlerken durduğunu fark edip istasyona 3 derece yaslanıyor, 1,5 saniye hareketsiz kalınca motorları kesiyor. Gerilim görünüyorsa 0,6 saniye bekliyor.
 - Yön düzeltmesi durmadan, ilerlerken yapılıyor.
 - Fizik modelinde temas noktası teker ekseninden 10 cm yukarıdayken 100 denemenin 99'unda oturdu, hiç devrilmedi. 6 cm'de sık sık, 3 cm ve altında her seferinde devrildi. Robotta denenmedi.
+
+## Pinin tuttuğunu anlama: şarj dirençleri
+
+- Robottaki pogo +5 V ucu, 10k, VP pini, 10k (ya da 18k), GND. İki eşit direnç de olur, 5 V'ta VP'ye 2,5 V gider.
+- Takılınca `set yn_vp 1` ve `kaydet`. Robot gerilimi gördüğü an motorları bırakır, pin tutmadıysa geri çekilip ortalar ve yeniden dener.
+- Takılı değilken `yn_vp` 0 kalmalı. O zaman robot değdiği yerde motorları keser, pinin tutup tutmadığını bilmez.
