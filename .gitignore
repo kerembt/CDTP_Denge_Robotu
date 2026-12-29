@@ -6,3 +6,5 @@ __pycache__/
 kod/denge_robotu/build/
 *.log
 kod/guncelle/komut.txt
+kod/guncelle/eldiven_yedek.bin
+kod/guncelle/son_eldiven.log
