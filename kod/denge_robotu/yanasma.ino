@@ -474,7 +474,7 @@ float yYanKacik(uint32_t t) {
 
 // İstasyona değince: robot yanda kaldıysa motorları kesme, geri çekil, yana kay ve düz gel. true: düzeltme başladı
 bool yYanDuzelt(uint32_t t) {
-  float m = yYanKacik(t) - A.yn_yon * (yDuz ? 0.0f : A.yn_kay);
+  float m = yYanKacik(t) - A.yn_yon * A.yn_kay;
   Log.printf("Yana kaciklik: %+.1f cm (+ istasyon solda), %u. degme\n", 100.0f * m, yYanDeneme + 1);
   if (fabsf(m) < Y_YAN_TAMAM || yYanDeneme >= Y_YAN_MAX) return false;
   yYanDeneme++;
@@ -559,7 +559,8 @@ bool yYeniDegdi() {
 uint32_t yKacmaMs = 0;   // bu ana kadar denetleme
 bool yKacma(uint32_t t) {
   static uint8_t say = 0;
-  if ((int32_t)(t - yKacmaMs) < 0 || yDurum < Y_YAKLAS) { say = 0; return false; }
+  // Geri çekilirken ve yana geçerken hızlanması normaldir, orada bırakılırsa robot boşta düşer
+  if ((int32_t)(t - yKacmaMs) < 0 || yDurum < Y_YAKLAS || yDurum == Y_GERI || yDurum == Y_KONUM) { say = 0; return false; }
   bool k = fabsf(0.5f * (vSol + vSag)) > Y_KACMA_HIZ || fabsf(u) > Y_KACMA_GUC;
   say = k ? say + 1 : 0;
   if (say < 5) return false;   // 0.1 s
@@ -597,6 +598,13 @@ void yBirakAdimi(uint32_t t) {
   bool durgun = fabsf(aciHizi) < 6.0f;
   if (!durgun) yDurumMs = t;
   if (t - yDurumMs < Y_BIRAK_MS) return;
+  if (egim > 12.0f) {   // destek yerine başka bir yere yaslandı
+    motorDurdur();
+    yBitir();
+    durum = DEVRIK;
+    Log.printf("! Yanlis yere yaslandi (%.0f derece), motorlar kapali. Kaldirip BOOT'a bas.\n", egim);
+    return;
+  }
   bool olculur = yOlculur() && yKontakta();
   if (A.yn_vp > 0.5f && !yKontakta()) {   // yaslandı ama pin tutmadı: kalk, ortala, yeniden dene
     motorEtkin(true);
@@ -1134,6 +1142,12 @@ void yanasmaAdimi() {
         if (yOturmaMs == 0) {
           yOturmaMs = t;
           if (t - yDayanMs > 1500 && yDayandi(t)) break;
+        }
+        // Yol aldıktan sonra hiçbir alıcı görmüyorsa robot istasyonun yanından geçiyordur. Olduğu yerde dönüp aramak
+        // istasyona çarptırıyordu: hangi yanda kaldığını son paketlerden bul, geri çekilip yana kay.
+        if (sessiz > 2200 && yol - yYakYol > 0.15f) {
+          if (!yYanDuzelt(t)) yGeriBasla("istasyonun yanindan gecti");
+          break;
         }
         if (sessiz > Y_KAYIP_ARA_MS) yYenidenOlc(yon, "sinyal kesildi");
         break;
