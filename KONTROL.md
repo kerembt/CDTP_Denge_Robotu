@@ -114,3 +114,8 @@ Planda PID'den sonra LQR denemesi de vardı. Ayar beklenenden uzun sürdüğü i
 | Görev dağılımı (Kerem Oda) | Gövde ve parça yerleşimi, güç dağıtımı ve sinyal kablolaması, denge yazılımı ve ayarı, güvenlik kontrolleri, Bluetooth ile ayar ve yükleme, telefon kumandası, IR okuma yazılımı, GitHub deposu |
 
 Şartname testleri (Ö1) için henüz kayıtlı bir ölçüm yok. Testler robot üzerinde ilaç kutusuyla, video kaydıyla yapılacak.
+
+## Kara kutu
+
+- Robot dengedeyken son 40 saniyeyi saniyede 20 kez kaydeder. Durunca (BOOT, devrilme, istasyon) karta yazar. Son 10 kayıt saklanır, güç kesilince silinmez.
+- Okumak için: robot dururken USB'yi tak, `kod/guncelle/robot_kutu.bat` çalıştır. Son 4 kayıt `son_kutu.log` dosyasına yazılır. Seri ekrandan `kutu`, `kutu 1` de olur.

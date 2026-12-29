@@ -223,6 +223,7 @@ bool yOlculur() { return SARJ_ALGILAMA_BAGLI && yKontakGuvenilir; }
 bool yKontakta() { return yKontakGuvenilir && sarjda(); }
 
 bool yanasmaAktif() { return yDurum != Y_YOK; }
+uint8_t yanasmaDurumNo() { return yDurum; }
 
 // Kendiliğinden biten işler (kalibrasyon): dur, dengede kal
 void yBitir() {

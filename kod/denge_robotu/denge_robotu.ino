@@ -15,6 +15,7 @@
 #include "guc.h"
 #include "iletisim.h"
 #include "eldiven.h"
+#include "kutu.h"
 #include "telefon.h"
 #include "izleme.h"
 #include "ota.h"
@@ -131,6 +132,7 @@ void loop() {
     dugmeVeLed();
     if (tik % 20 == 0) Log.btIzle();
     if (telemetri && tik % 10 == 0) telemetriYaz();
+    if (tik % 10 == 3) kutuOrnekle();
     if (tik % (TELEFON_TELEMETRI_MS * 1000 / IC_DONGU_US) == 0) telefonTelemetriYaz();
     // Wi-Fi izleme: diğer işlerle aynı tike denk gelmesin diye 7 tik kaydırıldı
     if (WIFI_IZLEME_ACIK && tik % (IZLEME_GUNCELLEME_MS * 1000 / IC_DONGU_US) == 7) izlemeTelemetriYaz();
@@ -729,6 +731,10 @@ void komutIsle(char* s) {
     ayarlarVarsayilan();
     Log.println(F("Varsayilanlar yuklendi (kalici olmasi icin: kaydet)."));
   } else if (!strcmp(k, "i2c")) i2cTara(Log);
+  else if (!strcmp(k, "kutu")) {
+    if (durum == DENGE) Log.println(F("Once 'dur' yaz."));
+    else { kutuYaz(Log, a1 ? atoi(a1) : 0); sonTikUs = micros(); }
+  }
   else if (!strcmp(k, "eldiven")) eldivenDurum(Log);
   else if (!strcmp(k, "telefon")) telefonDurum(Log);
   else if (!strcmp(k, "izleme")) izlemeDurum(Log);
@@ -760,6 +766,7 @@ void yardim() {
   Log.println(F(
     "--- Komutlar ---\n"
     "durum                 anlik durum\n"
+    "kutu [n]              kara kutu: durmadan onceki 40 s (n: kac kayit once)\n"
     "eldiven               eldiven baglantisi ve son komut\n"
     "telefon               mobil uygulama (BLE) baglantisi ve son komut\n"
     "izleme                Wi-Fi izleme uygulamasi: ag adi, adres, baglanti\n"
@@ -820,6 +827,24 @@ void durumYaz() {
   telefonDurum(Log);
   izlemeDurum(Log);
   yanasmaDurumYaz(Log);
+}
+
+// Kara kutu örneği (20 Hz): son 40 saniye, robot durunca karta yazılır
+void kutuOrnekle() {
+  auto s8 = [](float x) { return (int8_t)constrain(lroundf(x), -127L, 127L); };
+  auto s16 = [](float x) { return (int16_t)constrain(lroundf(x), -32000L, 32000L); };
+  KutuOrnek o;
+  o.aci = s16((aci - A.ofset) * 100);
+  o.hedef = s16(hedefAci * 100);
+  o.aciHizi = s16(aciHizi * 10);
+  o.vSol = s8(vSol * 20);
+  o.vSag = s8(vSag * 20);
+  o.u = s8(u * 127);
+  o.hiz = s8(rampHiz * 50);
+  uint8_t el = eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) ? static_cast<uint8_t>(eldivenKomut()) : 7;  // 7: eldiven yok
+  o.durum = (durum & 3) | ((el & 7) << 2) | (((uint8_t)hareket & 3) << 5);
+  o.yan = yanasmaDurumNo();
+  kutuEkle(o, durum == DENGE);
 }
 
 void telemetriYaz() {
