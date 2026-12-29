@@ -456,7 +456,7 @@ void yanasmaCik() {
   hareketBaslat(H_DUZ, -A.yn_yon * A.yn_cik_m);
 }
 
-void yYanOlc(float genis) { if (genis > 24.0f && genis < 100.0f) yKenarTan = tanf(0.5f * genis * PI / 180.0f) + 0.06f; }
+void yYanOlc(float genis) { if (genis > 50.0f && genis < 100.0f) yKenarTan = tanf(0.5f * genis * PI / 180.0f) + 0.06f; }
 
 // Robot istasyona değdiği anda verici robotun ne kadar yanında, m (+ solda)
 float yYanKacik(uint32_t t) {
@@ -638,6 +638,15 @@ void yBirakAdimi(uint32_t t) {
     yBitir();
     durum = DEVRIK;
     Log.printf("! Yanlis yere yaslandi (%.0f derece), motorlar kapali. Kaldirip BOOT'a bas.\n", egim);
+    return;
+  }
+  // Robot yaslanıp durdu, IR şimdi en güvenilir halinde. Bir yan görüyor öbürü hiç görmüyorsa pinin yanında duruyor:
+  // kalk, geri çekil, o yana kay.
+  uint32_t s0 = t - yanMs[0][0], s1 = t - yanMs[1][0];
+  Log.printf("Dayali dururken yan alicilar: %lu ve %lu ms once gordu.\n", (unsigned long)s0, (unsigned long)s1);
+  if (((s0 > 900 && s1 < 600) || (s1 > 900 && s0 < 600)) && !yKontakta() && yYanDuzelt(t)) {
+    motorEtkin(true);
+    yKacmaMs = t + 1500;
     return;
   }
   bool olculur = yOlculur() && yKontakta();
@@ -1420,7 +1429,7 @@ void yaslanAdimi(uint32_t t) {
   if (A.yn_cek < 0.5f) {
     if (t - yDurumMs > 5000) { yDegdi = true; yYanGeri(0, "istasyona yaslanamadi"); return; }   // dayanıp itmeyi sürdürme
     float v = A.yn_yon * 0.5f * (vSol + vSag);
-    bool d = egim > 0.6f && fabsf(v) < 0.20f && A.yn_yon * aciHizi > -4.0f && fabsf(aciHizi) < Y_BIRAK_DON && yYol() > yYasYol - 0.025f;
+    bool d = egim > 0.6f && v > -0.08f && v < 0.20f && A.yn_yon * aciHizi > -4.0f && fabsf(aciHizi) < Y_BIRAK_DON && yYol() > yYasYol - 0.012f;
     yDegSay = d ? yDegSay + 1 : 0;
     if (yDegSay >= 3) { yBirak(); return; }
   }
@@ -1484,7 +1493,7 @@ void yaslanmaUygula() {
       // Eğim yalnız robot istasyona dayalı ve duruyorken artar. Geri sektiyse sıfırlanır, robot yavaşça geri gelir.
       // Sekme sırasında da artınca robot kendini tekrar ileri atıyor ve durmadan çarpıyordu.
       const float dt = DT * DIS_DONGU_BOLEN;
-      bool dayali = fabsf(v) < 0.10f && yYol() > yYasYol - 0.025f;
+      bool dayali = fabsf(v) < 0.10f && yYol() > yYasYol - 0.012f;
       if (dayali) yBasEgim = fminf(yBasEgim + 1.2f * dt, A.yn_yasla);
       else yBasEgim -= constrain(yBasEgim, -6.0f * dt, 6.0f * dt);
       hedefAci = yYasBas + A.yn_yon * (A.vkp * (Y_BAS_HIZ - v) + yBasEgim);
