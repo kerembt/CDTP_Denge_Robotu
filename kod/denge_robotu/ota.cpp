@@ -1,6 +1,7 @@
 #include "ota.h"
 #include <Update.h>
 #include "esp_ota_ops.h"
+#include "esp_wifi.h"
 
 static bool hata(Stream& k, const char* sebep) {
   k.printf("OTA HATA %s\n", sebep);
@@ -14,8 +15,13 @@ bool otaCalistir(Stream& kanal, uint32_t boyut, const char* md5) {
   // Kart "Huge APP" bölümlemesiyle yüklendiyse tek yazılım bölümü vardır; üstüne yazmak kartı çökertir
   if (esp_ota_get_next_update_partition(NULL) == esp_ota_get_running_partition())
     return hata(kanal, "tek yazilim bolumu var: bir kez USB ile robot_guncelle_USB.bat calistir");
+  // Robotun Wi-Fi ağına bağlı telefonlar belleği dolduruyor, yükleme tamponuna yer kalmıyordu: önce ağdan düşür
+  esp_wifi_deauth_sta(0);
+  delay(300);
   if (!Update.begin(boyut)) {
-    // En sık sebep: bölümleme OTA'sız (Huge APP) ya da yazılım 1.9 MB'tan büyük
+    kanal.printf("bos bellek: %u, en buyuk parca: %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    if (Update.getError() == UPDATE_ERROR_OK)
+      return hata(kanal, "bellek yetmedi: telefonlari robotun Wi-Fi agindan cikar, robotu kapatip ac");
     return hata(kanal, "yer yok: Partition Scheme 'Minimal SPIFFS (OTA)' olmali");
   }
   if (!Update.setMD5(md5)) return hata(kanal, "md5 gecersiz");
