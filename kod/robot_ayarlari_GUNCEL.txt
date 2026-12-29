@@ -1,7 +1,7 @@
-Robotta kayitli ayarlar (29.12.2026 18:06, yazilim derleme tarihi: 29.12.2026 17:21, Bluetooth adi denge_43)
+Robotta kayitli ayarlar (29.12.2026 20:15, ilac haznesi ve dolu kutu takili, yazilim derleme tarihi: 29.12.2026 17:21, Bluetooth adi denge_43)
 Robot sifirlanirsa seri ekrandan "set <ad> <deger>" ile tek tek girip "kaydet" yaz.
 
-kp 0.16
+kp 0.14
 ki 0
 kd 0.002
 vkp 3
@@ -10,12 +10,12 @@ vff 0
 tkp 0.2
 tki 0.4
 alfa 0.98
-ofset 0.13422
+ofset 0.45
 max_egim 10
-olu_sol 0.045
-olu_sag 0.07
-olu_sol_g 0.058
-olu_sag_g 0.083
+olu_sol 0.055
+olu_sag 0.085
+olu_sol_g 0.071
+olu_sag_g 0.101
 enk_tur 1312
 teker_cap 0.065
 iz 0.24
@@ -35,5 +35,5 @@ yn_ara 0.22
 yn_hiz 0.2
 yn_yasla 2
 
-Denge: kd 0.003 ve buyuk olu bolge (0.065, 0.1, 0.085, 0.12) saniyede 3 kez titretiyordu, kd 0.005 daha da artirdi. Yukaridaki degerlerle titreme kesildi.
+Denge (hazne ve kutu ustundeyken olculdu): sallanma +-0.17 derece. kp 0.19 titretiyor, 0.14 en sakin. Haznesiz eski degerler: kp 0.16, ofset 0.13422, olu 0.045 0.07 0.058 0.083.
 Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_yon -1 iken robot istasyondan uzaklasti, 1 yapildi.
