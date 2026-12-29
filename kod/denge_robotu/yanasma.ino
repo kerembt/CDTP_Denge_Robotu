@@ -184,7 +184,18 @@ float yYasYon = 0, yParSonYon = 0, yCekYol = 0;
 uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
+float yYakYol = 0;         // m: yaklaşmanın başladığı yer
 int8_t yOrtala = 0;        // yaklaşırken ortalama dönüşünün yönü (0: yok)
+// Yana kaçıklık ölçümü. Yan alıcılar 3 cm aralıklı ve görüş kenarları sabit açılı olduğu için istasyonun dibinde
+// ikisi de vericiyi kaybeder. Verici ortadaysa aynı anda, bir yandaysa ters yandaki alıcı daha erken kaybeder.
+// Kaybettikleri yerler ile değilen yer arasındaki yoldan robotun kaç cm yanda kaldığı hesaplanır.
+const float Y_ALICI_YAN = 0.030f;    // m: yan alıcının ortaya uzaklığı
+const float Y_ALICI_ON = 0.025f;     // m: istasyona değince alıcı ile verici arasındaki uzaklık
+const float Y_YAN_TAMAM = 0.008f;    // m: bundan az kaçıklık kabul
+const uint8_t Y_YAN_MAX = 3;         // en fazla yana düzeltme
+float yPktYol[2] = {0, 0};           // her yanın son paketi geldiğinde gidilen yol
+float yKenarTan = 0.78f;             // görüş kenarının tanjantı (son sağlam ölçümden)
+uint8_t yYanDeneme = 0;
 float yNisan = 0;          // derece: pine göre düzeltilmiş gidiş yönü
 // Değince bırakma: istasyona değdiği an motorların enerjisi kesilir, gövde kendi ağırlığıyla istasyona yaslanır.
 // Motorlar çalışırken dengede kalmaya çalışan robot, duvara değince kendini geriye atıyordu.
@@ -242,7 +253,9 @@ void yBitir() {
 // Robotun yönü, derece (+ sola), enkoderden
 float yRobotYonu() { return (konumSag() - konumSol()) * PI * A.teker_cap / A.iz * 180.0f / PI; }
 // Bir yana paket geldi
+float yYol();
 void yPaket(uint8_t yan, uint32_t t, float yon) {
+  if (yan < 2) yPktYol[yan] = yYol();
   for (uint8_t i = Y_AC - 1; i > 0; i--) {
     yanMs[yan][i] = yanMs[yan][i - 1];
     yanPaketYon[yan][i] = yanPaketYon[yan][i - 1];
@@ -414,6 +427,7 @@ void yanasmaBaslat() {
   yPoSol = konumSol(); yPoSag = konumSag();
   yNorVar = yElVar = yDuz = yTuttu = yParGerek = false;
   yOturDeneme = yDesenNo = 0;
+  yYanDeneme = 0;
   yKontakGuvenilir = !sarjda();
   if (!yKontakGuvenilir)
     Log.printf("UYARI: sarj girisi simdiden %.2f V. Robot istasyondaysa once 'cik'. Degilse VP bolucusunu kontrol et, "
@@ -440,9 +454,45 @@ void yanasmaCik() {
   hareketBaslat(H_DUZ, -A.yn_yon * A.yn_cik_m);
 }
 
+void yYanOlc(float genis) { if (genis > 24.0f && genis < 100.0f) yKenarTan = tanf(0.5f * genis * PI / 180.0f) + 0.06f; }
+
+// Robot istasyona değdiği anda verici robotun ne kadar yanında, m (+ solda)
+float yYanKacik(uint32_t t) {
+  float bas = fmaxf(yYol(), yEnIleri), d[2];
+  bool kayip[2];
+  for (uint8_t i = 0; i < 2; i++) {
+    float geri = bas - yPktYol[i];
+    kayip[i] = t - yanMs[i][0] > 600 && geri > 0.010f;
+    d[i] = (kayip[i] ? geri : 0) + Y_ALICI_ON;
+  }
+  if (!kayip[0] && !kayip[1]) return 0;
+  float m;
+  if (kayip[0] && kayip[1]) m = 0.5f * yKenarTan * (d[1] - d[0]);
+  else if (kayip[1]) m = fmaxf(yKenarTan * d[1] - Y_ALICI_YAN, 0.0f);
+  else m = -fmaxf(yKenarTan * d[0] - Y_ALICI_YAN, 0.0f);
+  return constrain(m, -0.08f, 0.08f);
+}
+
+// İstasyona değince: robot yanda kaldıysa motorları kesme, geri çekil, yana kay ve düz gel. true: düzeltme başladı
+bool yYanDuzelt(uint32_t t) {
+  float m = yYanKacik(t) - A.yn_yon * (yDuz ? 0.0f : A.yn_kay);
+  Log.printf("Yana kaciklik: %+.1f cm (+ istasyon solda), %u. degme\n", 100.0f * m, yYanDeneme + 1);
+  if (fabsf(m) < Y_YAN_TAMAM || yYanDeneme >= Y_YAN_MAX) return false;
+  yYanDeneme++;
+  yNor = yRobotYonu(); yNorVar = true; yElVar = false;
+  yCx = yPx; yCy = yPy;
+  yGeriBasla("yana kaymis, duzeltip yeniden gelecek");
+  if (yDurum != Y_GERI) return true;
+  yEl = yYanKonum() + m;
+  yElVar = true;
+  yDesenNo = 0;
+  return true;
+}
+
 // Ölçülen ortaya göre hedefi belirle (kalibrasyonda: farkı kaydet ve başlangıç yönüne dön)
 void yOlcumBitti(float birakma) {
   float orta = 0.5f * (yKenar + birakma);
+  yYanOlc(yYon * (birakma - yKenar));
   yGenis = yYon * (birakma - yKenar);   // iki yanın birlikte gördüğü açı; eksi ise ikisinin de görmediği boşluk
   if (yKalibre) {
     float fark = yKalYon - orta;
@@ -491,6 +541,8 @@ void yYaklasBasla() {
   ySapMs = 0;
   yDegSay = 0;
   yYakHedef = yHedef;
+  yYakYol = yYol();
+  yPktYol[0] = yPktYol[1] = yYakYol;
   yOrtala = 0;
   yEnIleri = yYol();
   yanasmaDurumu(Y_YAKLAS);
@@ -1073,8 +1125,8 @@ void yanasmaAdimi() {
       if (yDuz) {   // pinin karşısından dik gidiş: yön enkoderden tutulur, IR düzeltmesi yapılmaz
         hedefHiz = A.yn_yon * A.yn_hiz;
         bool c = yCarpti(t);
-        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { yBirak(); break; }
-        if (c) { hedefHiz = 0; yaslanBasla(); }
+        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t)) yBirak(); break; }
+        if (c) { hedefHiz = 0; if (!yYanDuzelt(t)) yaslanBasla(); }
         else if (yYuzeUzaklik() < -0.08f) { yNorVar = yElVar = false; yGeriBasla("istasyon beklenen yerde degil"); }
         break;
       }
@@ -1094,7 +1146,8 @@ void yanasmaAdimi() {
       hedefHiz = A.yn_yon * A.yn_hiz;
       bool sg = yanMs[0][0] && t - yanMs[0][0] < 600, gg = yanMs[1][0] && t - yanMs[1][0] < 600;
       // İlerlemeyi durdurup döner: giderken dönünce istasyona varana kadar yetişemiyor, köşeye yanaşıyordu.
-      if (ortak && sg != gg && t - yDurumMs > 1200) {
+      // Yalnız yolun başında: dibe gelince tek alıcının kaybetmesi 1-2 cm kaçıklıktan olur, dönmek robotu yan döndürür
+      if (ortak && sg != gg && t - yDurumMs > 1200 && yol - yYakYol < 0.10f) {
         yOrtala = sg ? 1 : -1;
         hedefHiz = 0;
         hedefDonus = yDereceden(yOrtala * 8.0f);
@@ -1111,8 +1164,8 @@ void yanasmaAdimi() {
       if (fabsf(yHedef - yon) > 2.5f && t - yDurumMs > 300) hedefHiz = 0;   // önce dön, sonra git
       if (A.yn_kapat > 0.5f) {
         bool c = yCarpti(t);
-        if (A.yn_cek < 0.5f && yYeniDegdi()) { yBirak(); break; }
-        if (c) { hedefHiz = 0; yaslanBasla(); break; }
+        if (A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t)) yBirak(); break; }
+        if (c) { hedefHiz = 0; if (!yYanDuzelt(t)) yaslanBasla(); break; }
       }
       if (yol - yYolBas > Y_YOL_MAX) { yanasmaIptal("en uzun yol gidildi, istasyona varilamadi"); break; }
       if (t - yDayanMs > Y_DAYANMA_MS) {
@@ -1311,9 +1364,9 @@ void yaslanAdimi(uint32_t t) {
   if (A.yn_cek < 0.5f) {
     if (t - yDurumMs > 4000) { yGeriBasla("istasyona yaslanamadi"); return; }   // dayanıp itmeyi sürdürme
     float v = A.yn_yon * 0.5f * (vSol + vSag);
-    bool d = egim > 1.0f && fabsf(v) < 0.15f && A.yn_yon * aciHizi > -4.0f && yYol() > yYasYol - 0.012f;
+    bool d = egim > 0.6f && fabsf(v) < 0.20f && A.yn_yon * aciHizi > -4.0f && yYol() > yYasYol - 0.025f;
     yDegSay = d ? yDegSay + 1 : 0;
-    if (yDegSay >= 5) { yBirak(); return; }
+    if (yDegSay >= 3) { yBirak(); return; }
   }
   // Önünde istasyon yokken eğik duran robot hızlanır. Hem eğik hem hareketsizse gövdesi istasyona dayanıyordur.
   bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f;
