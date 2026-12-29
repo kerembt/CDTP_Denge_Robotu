@@ -124,8 +124,7 @@ bool telefonBaslat(const char* ad) {
   olayKuyrugu = xQueueCreate(8, 10);
   if (kuyruk == nullptr || olayKuyrugu == nullptr) return false;
 
-  // Cihaz adı Bluetooth seri portla ortak: BT_ADI verilir ki bilgisayarda "CDTP_Denge" görünmeye devam etsin.
-  // Uygulamanın aradığı ad (ad) aşağıda tarama cevabına ayrıca yazılır.
+  // Cihaz adı Bluetooth seri portla ortak (BT_ADI). Aynı ad (ad) tarama cevabına da yazılır.
   BLEDevice::init(BT_ADI);
   BLEDevice::setPower(ESP_PWR_LVL_P9);  // +9 dBm
 
@@ -149,12 +148,18 @@ bool telefonBaslat(const char* ad) {
 
   // 128 bit UUID + bayraklar reklam paketine (21 bayt), ad tarama cevabına gider (31 bayt sınırı).
   BLEAdvertisementData reklam, cevap;
-  reklam.setFlags(ESP_BLE_ADV_FLAG_GEN_DISC | ESP_BLE_ADV_FLAG_BREDR_NOT_SPT);
+  // "Klasik Bluetooth yok" bayrağı verilmez: aynı adresten hem seri port hem BLE yayınlandığı için bilgisayar
+  // bu bayrakla robotu iki ayrı cihaz sanıyordu.
+  reklam.setFlags(ESP_BLE_ADV_FLAG_GEN_DISC | ESP_BLE_ADV_FLAG_DMT_CONTROLLER_SPT | ESP_BLE_ADV_FLAG_DMT_HOST_SPT);
   reklam.setCompleteServices(BLEUUID(SERVIS_UUID));
   cevap.setName(ad);
   BLEAdvertising* rek = BLEDevice::getAdvertising();
   rek->setAdvertisementData(reklam);
   rek->setScanResponseData(cevap);
+  // Yayın aralığı 500-600 ms (0.625 ms birim). Varsayılan 20-40 ms, Wi-Fi ve Bluetooth seri portla ortak kullanılan
+  // radyoyu gereksiz meşgul ediyordu.
+  rek->setMinInterval(800);
+  rek->setMaxInterval(960);
   rek->start();
   xTaskCreatePinnedToCore(gonderimGorevi, "ble_gonder", 4096, nullptr, 1, nullptr, 0);
   hazir = true;

@@ -129,6 +129,7 @@ void loop() {
     kontrolAdimi();
     testAdimi();
     dugmeVeLed();
+    if (tik % 20 == 0) Log.btIzle();
     if (telemetri && tik % 10 == 0) telemetriYaz();
     if (tik % (TELEFON_TELEMETRI_MS * 1000 / IC_DONGU_US) == 0) telefonTelemetriYaz();
     // Wi-Fi izleme: diğer işlerle aynı tike denk gelmesin diye 7 tik kaydırıldı
@@ -782,10 +783,29 @@ void yardim() {
     "Testler sirasinda Enter testi bitirir."));
 }
 
+// Kart neden yeniden başladı: Bluetooth kopması mı, kartın kapanıp açılması mı ayırt etmek için
+const char* acilisSebebi() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "guc verildi";
+    case ESP_RST_BROWNOUT: return "BESLEME GERILIMI DUSTU";
+    case ESP_RST_PANIC: return "YAZILIM COKTU";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "YAZILIM TAKILDI";
+    case ESP_RST_SW: return "yazilim yuklendi ya da yeniden baslatildi";
+    case ESP_RST_EXT: return "EN tusu";
+    default: return "bilinmiyor";
+  }
+}
+
 void durumYaz() {
   int16_t r[7];
   imuSonHam(r);
   Log.println(F("yazilim derleme tarihi: " __DATE__ " " __TIME__));
+  Log.printf("acik kalma: %lu s   acilis sebebi: %s   Bluetooth seri: %lu baglanti, %lu kopma", millis() / 1000UL,
+             acilisSebebi(), (unsigned long)Log.btBaglanti, (unsigned long)Log.btKopma);
+  if (Log.btKopma) Log.printf(" (sonuncusu %lu s once)", (millis() - Log.btSonKopmaMs) / 1000UL);
+  Log.println();
   Log.printf("durum: %s   motor EN: %s\n", DURUM_AD[durum], motorEtkinMi() ? "acik" : "kapali");
   Log.printf("egim: %.2f (ham aci %.2f, ofset %.2f)  hiz: %.1f d/s  hedef egim: %.2f\n",
                 aci - A.ofset, aci, A.ofset, aciHizi, hedefAci);

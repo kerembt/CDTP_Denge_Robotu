@@ -54,8 +54,10 @@ constexpr float PIL_BOS_VOLTAJ = 9.0f;                   // 3S Li-ion: %0 (hücr
 constexpr float PIL_DOLU_VOLTAJ = 12.6f;                 // 3S Li-ion: %100 (hücre başı 4.2 V)
 
 // ---------------- Kablosuz ----------------
-constexpr const char* BT_ADI = "CDTP_Denge_GR43";    // Bluetooth seri port (bilgisayardan izleme ve ayar)
-constexpr const char* BLE_ADI = "CDTP-ROBOT";   // mobil uygulamanın aradığı BLE adı (uygulama.md 3)
+// Bilgisayar (Bluetooth seri port) ve telefon (BLE) aynı adı kullanır: cihaz listesinde iki ayrı robot görünmesin.
+// Kumanda sayfası robotu adıyla değil servis kimliğiyle bulur, ad değişse de çalışır.
+constexpr const char* BT_ADI = "denge_43";
+constexpr const char* BLE_ADI = BT_ADI;
 constexpr uint32_t TELEFON_TELEMETRI_MS = 200;  // telemetri değerlerinin güncellenme aralığı (gönderim 1 Hz)
 
 // Mobil izleme uygulaması (ÇDTP İzleme) için Wi-Fi (izleme.h). Robot kendi ağını açar,

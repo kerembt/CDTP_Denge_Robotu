@@ -265,3 +265,13 @@ Hâlâ eksik: acil stop (elektrikçi takacak), pil ölçüm bölücüsü (pil 0.
 - Robotun Bluetooth seri portu artık COM11 (Arduino'lar COM8 ve COM9'u aldı). Kablosuz güncelleme: `kod/guncelle/robot_guncelle_COM11.bat`.
 - Proje klasörü Masaüstü\ÇDTP\CDTP_Denge_Robotu altına taşındı.
 - Hâlâ eksik: otonom yanaşma yazılımı (istasyon hazır olunca), acil stop, pil ölçüm bölücüsü.
+
+---
+
+## 13) 29.12.2026: Bluetooth adı ve bağlantı kopması
+
+- Bluetooth adı `denge_43` oldu. Telefon kumandasının yayını da aynı adı kullanıyor, önceden ayrı bir `CDTP-ROBOT` cihazı görünüyordu.
+- Ad değişince bilgisayarda eski kayıtlar (CDTP_Denge, CDTP_Denge_GR43, CDTP-ROBOT) kaldırılıp `denge_43` yeniden eşleştirilmeli. COM numarası değişebilir. Yükleme için `kod/guncelle/robot_guncelle.bat COMx` kullanılır.
+- Kopmaları azaltmak için telefon yayını seyreltildi ve seri portun yayın gücü artırıldı.
+- `durum` artık kartın ne kadar süredir açık olduğunu, neden açıldığını ve kaç kez Bluetooth kopması olduğunu yazıyor. "BESLEME GERILIMI DUSTU" yazarsa sorun Bluetooth değil, kartın beslemesidir.
+- Hâlâ kopuyorsa robotun Wi-Fi ağına bağlı telefonlar ayrılmalı. O da yetmezse `config.h` içinde `WIFI_IZLEME_ACIK = false` denenebilir (mobil uygulama o sürede bağlanamaz).
