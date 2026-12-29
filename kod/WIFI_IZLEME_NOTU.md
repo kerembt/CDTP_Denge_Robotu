@@ -28,7 +28,7 @@ Var olan hiçbir satır silinmedi ya da değiştirilmedi; yalnız ekleme yapıld
 - `cmd`: telefon kumandasından (BLE) ya da eldivenden gelen son uygulanan komut: `STOP`, `FWD`, `BACK`, `LEFT`, `RIGHT`.
 - Pil bölücüsü bağlı değilken (ölçüm 8 V altı) `bat`/`vbat` gönderilmez; uygulama "—" gösterir.
 - Şarj algılama (VP bölücüsü) takılı olmadığı için `chg` şimdilik **gönderilmez**. Takılınca `config.h`'de `SARJ_ALGILAMA_BAGLI = true` yap.
-- Robotta otonom yanaşma kodu henüz yok; `AUTO_DOCK` / `DOCKED` modları eklenince uygulama onları da tanır.
+- 29.12.2026: robot yanaşırken `mode` alanı `AUTO_DOCK`, istasyonda motorlar kapalıyken `DOCKED` gider.
 
 ## Yükleme
 

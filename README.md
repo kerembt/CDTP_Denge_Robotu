@@ -19,6 +19,7 @@ Bu belgede kısaltma yok: her parça kendi adıyla yazıldı. Wago'lar işlevine
 | `kod/guncelle/` | Bluetooth ile kablosuz yazılım yükleme |
 | `kod/WIFI_IZLEME_NOTU.md` | Mobil uygulama için Wi-Fi veri yayını (Hasan Subaşı) |
 | `kod/ir_modulu/` | İstasyon IR alıcıları için okuma kodu ve açıklaması |
+| `SARTNAME_KONTROL.md` | Şartname maddeleri, hangisi tamam hangisi eksik |
 | `YANASMA_TESTI.md` | Otonom yanaşma: şarj algılama bağlantısı, kodu yükleme, test sırası, ayarlar |
 | `kumanda/` | Telefon kumanda sayfası (kerembt.github.io/CDTP_Denge_Robotu/kumanda) |
 | `scripts/` | Şemaları üreten Python kodları (matplotlib + schemdraw) |

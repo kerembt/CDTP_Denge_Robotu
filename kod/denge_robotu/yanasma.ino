@@ -19,7 +19,12 @@
 //   Kenar yöntemi (yn_v7 = 0): yukarıdaki ARA, OLC, DON, YAKLAS adımları. "yanas kalib" hep bunu kullanır,
 //     eksen ayarı da yalnız bu yöntemde geçerlidir.
 //
-//   YERLESTI: şarj kontaklarında gerilim görülünce (sarjda) durur ve dengede bekler.
+//   YERLESTI: şarj kontaklarında gerilim görülünce (sarjda) durur.
+//   YASLAN  : istasyona yn_yasla derece eğilir, sonra motorların enerjisi kesilir (durum SARJDA, yn_kapat = 1).
+//     Robot istasyondan çekilirse motorlar kapalı kalır. Eldivenle istasyonun ters yönüne 1 s komut ya da "cik"
+//     robotu yumuşakça doğrultup uzaklaştırır.
+// Eldiven açıkken de çalışır: DUR yok sayılır, 0.5 s süren hareket komutu iptal eder.
+// yn_oto > 0 ise robot dengede, IR görünür ve o kadar saniye hareketsizken yanaşma kendiliğinden başlar.
 // Güvenlik: sinyal kaybolursa durur ve tekrar arar; istasyona dayanıp ilerleyemezse, en uzun yol gidilirse ya da
 // yn_sure dolarsa durur; eldiven/telefon komutu gelirse ve robot dengeden çıkarsa yanaşma iptal olur.
 //
@@ -32,8 +37,8 @@
 //   cik                 istasyondan yn_cik_m kadar uzaklaş
 #include <Preferences.h>
 
-const uint8_t Y_YOK = 0, Y_ARA = 1, Y_OLC = 2, Y_DON = 3, Y_YAKLAS = 4, Y_YERLESTI = 5;
-const char* Y_AD[] = {"YOK", "ARA", "OLC", "DON", "YAKLAS", "YERLESTI"};
+const uint8_t Y_YOK = 0, Y_ARA = 1, Y_OLC = 2, Y_DON = 3, Y_YAKLAS = 4, Y_YERLESTI = 5, Y_YASLAN = 6;
+const char* Y_AD[] = {"YOK", "ARA", "OLC", "DON", "YAKLAS", "YERLESTI", "YASLAN"};
 
 // ---------------- Sabitler ----------------
 // Verici saniyede ~4 paket yollar; doğrudan gören alıcı bunların çoğunu, duvardan yansıyanı gören azını alır.
@@ -142,10 +147,33 @@ float yKalYon = 0;                             // kalibrasyon başındaki (doğr
 float yEksen = 0;                              // derece, + sola
 bool yEksenOkundu = false;
 
+// İstasyona yaslanma, motor kesme ve ayrılma
+// Denge robotu istasyona değince yaklaşık 1 cm geri seker, kontak kısa kısa gelir. Bu yüzden kesintisiz kontak
+// beklenmez: ilk dokunuşta istasyona doğru eğilir, gövde dayanıp durunca kontak kalıcı olur.
+const float Y_DEGME_V = 2.0f;        // V: kısa dokunuş (süzgeçli ölçüm tam 5 V'a çıkamadan kopabilir)
+const uint32_t Y_YASLAN_MS = 1500;   // hedef eğime bu sürede gidilir
+const uint32_t Y_DURDU_MS = 600;     // eğik ve hareketsiz bu kadar kalırsa istasyona dayanmıştır
+const uint32_t Y_YASLAN_MAX_MS = 5000;
+const float Y_YASLAN_YOL = 0.06f;    // m: eğilirken bundan fazla giderse önünde istasyon yok
+const uint8_t Y_YASLAN_DENEME = 4;
+uint8_t yYasDeneme = 0;
+uint32_t yDurduMs = 0;
+float yYasYol = 0;
+const uint32_t Y_KALK_MS = 1000;     // istasyondan kalkarken doğrulma süresi
+float yYasBas = 0;                   // yaslanma ya da kalkma başındaki eğim, derece
+uint32_t yKalkMs = 0;                // 0 değilse robot istasyondan kalkıyor
+uint32_t yKopmaMs = 0, yCikMs = 0;
+bool ySarjOlculur = true;            // istasyondayken kontağın kopması ölçülebiliyor mu
+// Kendiliğinden başlama
+const uint8_t Y_OTO_HAK = 3;         // bir görevde en fazla kendiliğinden deneme
+const uint16_t Y_OTO_PAKET = 4;      // 2 s'de en iyi alıcıda en az bu kadar paket
+uint8_t yOtoHak = Y_OTO_HAK;
+
 // VP bölücüsü takılı değilse pin boşta kalır ve rastgele gerilim gösterebilir. Robot istasyona doğru ilerlemeye
 // başlamadan şarj gerilimi görünüyorsa bu ölçüme o yanaşmada güvenilmez, robot istasyona dayanınca durur.
 bool yKontakGuvenilir = true, yYaklasti = false;
 uint16_t yBozuk = 0;                           // son ekran satırından beri çözülemeyen IR çerçevesi (parazit belirtisi)
+bool yOlculur() { return SARJ_ALGILAMA_BAGLI && yKontakGuvenilir; }
 bool yKontakta() { return yKontakGuvenilir && sarjda(); }
 
 bool yanasmaAktif() { return yDurum != Y_YOK; }
@@ -299,7 +327,7 @@ void yanasmaBaslat() {
   bool kalibre = a && !strcmp(a, "kalib");
   if (durum != DENGE) { Log.println(F("Once dengeyi baslat (BOOT ya da 'basla').")); return; }
   if (test != T_YOK) { Log.println(F("Once testi bitir (Enter).")); return; }
-  if (eldivenKontrolde) { Log.println(F("Eldiven acikken yanasma baslamaz.")); return; }
+  if (yKalkMs) { Log.println(F("Robot istasyondan ayriliyor, bekle.")); return; }
   // hareketIptal() hız döngüsünün integralini sıfırlar. Robot yerinde dururken bu integral denge açısındaki
   // küçük hatayı karşılıyor; sıfırlanınca robot dönmeye başlamadan bir süre ileri ya da geri kayıyordu.
   bool duruyordu = hareket == H_YOK;
@@ -328,6 +356,7 @@ void yanasmaBaslat() {
   yKontakMs = 0;
   yBozuk = 0;
   yYaklasti = false;
+  yYasDeneme = 0;
   yKontakGuvenilir = !sarjda();
   if (!yKontakGuvenilir)
     Log.printf("UYARI: sarj girisi simdiden %.2f V. Robot istasyondaysa once 'cik'. Degilse VP bolucusunu kontrol et, "
@@ -346,8 +375,10 @@ void yanasmaBaslat() {
 }
 
 void yanasmaCik() {
+  if (durum == SARJDA) { sarjdanKalk(); return; }
   if (durum != DENGE) { Log.println(F("Once dengeyi baslat.")); return; }
   yanasmaIptal("cik komutu");
+  yOtoHak = 0;   // ayrılınca kendiliğinden geri dönmesin
   Log.printf("Istasyondan %.2f m uzaklasiyor.\n", A.yn_cik_m);
   hareketBaslat(H_DUZ, -A.yn_yon * A.yn_cik_m);
 }
@@ -377,6 +408,8 @@ void yOlcumBitti(float birakma) {
 bool yDayandi(uint32_t t) {
   float beklenen = A.yn_hiz * PI * A.teker_cap * (t - yDayanMs) / 1000.0f;
   if (yYol() - yDayanYol >= 0.25f * beklenen) return false;
+  // Şarj ölçümü yoksa kontağı bilemeyiz ama dayandığımızı biliyoruz: yaslanıp motorları kes
+  if (A.yn_kapat > 0.5f && !yKalibre && !yOlculur()) { yaslanBasla(); return true; }
   yanasmaIptal(yKontakGuvenilir ? "istasyona dayandi, ilerleyemiyor. Sarj gerilimi yok, kontaklari kontrol et"
                                 : "istasyona dayandi, durdu. Sarj olculemiyor, isiktan kontrol et");
   hareketIptal();   // itmeye devam etmesin, olduğu yerde dengede kalsın
@@ -704,9 +737,8 @@ void yV4AdimIsle(float yon, uint32_t t) {
 void yanasmaAdimi() {
   if (yDurum == Y_YOK) return;
   if (durum != DENGE) { yanasmaIptal("robot dengede degil"); return; }
-  if (eldivenKontrolde) { yanasmaIptal("eldiven komutu geldi"); return; }
   uint32_t t = millis();
-  if (t - yBaslangicMs > (uint32_t)(A.yn_sure * 1000.0f) && yDurum != Y_YERLESTI) {
+  if (t - yBaslangicMs > (uint32_t)(A.yn_sure * 1000.0f) && yDurum != Y_YERLESTI && yDurum != Y_YASLAN) {
     yanasmaIptal("sure doldu");
     return;
   }
@@ -776,7 +808,7 @@ void yanasmaAdimi() {
   } else {
     yKontakMs = 0;
   }
-  if (!yKalibre && yDurum != Y_YERLESTI && yKontakMs && t - yKontakMs > 200) {
+  if (!yKalibre && yDurum != Y_YERLESTI && yDurum != Y_YASLAN && yKontakMs && t - yKontakMs > 200) {
     yanasmaDurumu(Y_YERLESTI);
     Log.println(F("Istasyona yerlesti, sarj kontaklarinda gerilim var."));
   }
@@ -784,6 +816,15 @@ void yanasmaAdimi() {
   float yavas = fabsf(A.yn_ara);
   hedefHiz = 0;
   hedefDonus = 0;
+
+  // İstasyona değdi: hemen yaslan (kontağın kesintisiz sürmesini bekleme)
+  if (A.yn_kapat > 0.5f && !yKalibre && yYaklasti && yKontakGuvenilir && yDurum != Y_YASLAN && sarjVoltaji() > Y_DEGME_V)
+    yaslanBasla();
+  if (yDurum == Y_YASLAN) {
+    yaslanAdimi(t);
+    sonKomutMs = t;
+    return;
+  }
 
   if (yV7Kip) {
     if (yDurum != Y_YAKLAS && yDurum != Y_YERLESTI && t - yBaslangicMs > Y_V7_SURE_MS) yKenaraGec(yon, "60 s doldu");
@@ -899,6 +940,145 @@ void yanasmaAdimi() {
       break;
   }
   sonKomutMs = millis();  // yanaşma kendi komutunu üretir (1 s zaman aşımına düşmesin)
+}
+
+// ---------------- İstasyonda motor kesme ve ayrılma ----------------
+// Robot dik dururken motorlar kesilirse geriye de düşebilir. Bu yüzden önce hedef eğim yavaşça istasyona doğru
+// verilir, gövde istasyona dayanınca motorlar kesilir.
+void yaslanBasla() {
+  yYasBas = A.vki * vIntegral;   // hız döngüsünün o anki dengesi: geçiş sarsmasın
+  yYasYol = yYol();
+  yDurduMs = 0;
+  hedefHiz = hedefDonus = 0;
+  Log.println(F("Istasyona degdi, yaslaniyor."));
+  yanasmaDurumu(Y_YASLAN);
+}
+
+void yaslanAdimi(uint32_t t) {
+  float egim = (aci - A.ofset) * A.yn_yon;   // + ise istasyona doğru
+  // Önünde istasyon yokken eğik duran robot hızlanır. Hem eğik hem hareketsizse gövdesi istasyona dayanıyordur.
+  bool durdu = egim >= 0.5f * A.yn_yasla && fabsf(0.5f * (vSol + vSag)) < 0.2f && (yKontakta() || !yOlculur());
+  if (!durdu) yDurduMs = 0;
+  else if (yDurduMs == 0) yDurduMs = t;
+  if (durdu && t - yDurduMs >= Y_DURDU_MS) {
+    bool olculur = yOlculur();
+    motorDurdur();
+    yBitir();
+    durum = SARJDA;
+    yKopmaMs = yCikMs = 0;
+    ySarjOlculur = olculur;
+    Log.printf("SARJDA: robot istasyona yaslandi (%.1f derece), motorlar kesildi. Ayirmak icin: cik\n", egim);
+    if (!olculur) Log.println(F("Sarj olculemiyor, sarjin basladigini isiktan kontrol et."));
+    return;
+  }
+  if (yYol() - yYasYol < Y_YASLAN_YOL && t - yDurumMs < Y_YASLAN_MAX_MS) return;
+  if (++yYasDeneme >= Y_YASLAN_DENEME) {
+    yanasmaIptal("istasyona yaslanamadi, motorlar kesilmedi. Dengede bekliyor");
+    return;
+  }
+  Log.println(F("Yaslanamadi, tekrar yaklasiyor."));
+  yHedef = yRobotYonu();
+  yDayanMs = t;
+  yDayanYol = yYol();
+  yanasmaDurumu(Y_YAKLAS);
+}
+
+// disDongu() içinden: yaslanırken ve istasyondan kalkarken hedef eğimi belirler
+void yaslanmaUygula() {
+  uint32_t t = millis();
+  if (yDurum == Y_YASLAN) {
+    float p = constrain((t - yDurumMs) / (float)Y_YASLAN_MS, 0.0f, 1.0f);
+    // Hız döngüsünün yalnız P kısmı + istasyona doğru yavaşça büyüyen eğim: sekmeyi frenler, gövdeyi dayalı tutar
+    hedefAci = constrain(A.vkp * (0.0f - 0.5f * (vSol + vSag)) + yYasBas * (1.0f - p) + p * A.yn_yon * A.yn_yasla, -A.max_egim, A.max_egim);
+    vIntegral = 0;
+  } else if (yKalkMs) {
+    float p = (t - yKalkMs) / (float)Y_KALK_MS;
+    if (p >= 1.0f) {
+      yKalkMs = 0;
+      hareketBaslat(H_DUZ, -A.yn_yon * A.yn_cik_m);
+      return;
+    }
+    hedefAci = yYasBas * (1.0f - p);
+    vIntegral = tIntegral = 0;
+  }
+}
+
+// İstasyona yaslanmış robotu bulunduğu eğimden başlayarak yumuşakça doğrult, sonra uzaklaş
+void sarjdanKalk() {
+  if (durum != SARJDA) return;
+  float egim = aci - A.ofset;
+  if (fabsf(egim) > BASLAMA_ACISI) {
+    Log.printf("Egim %.1f derece, bu acidan kalkamaz. Robotu elle ayir.\n", egim);
+    return;
+  }
+  aIntegral = vIntegral = tIntegral = 0;
+  hedefHiz = hedefDonus = rampHiz = rampDonus = 0;
+  donusCikis = u = 0;
+  hareket = H_YOK;
+  yYasBas = hedefAci = egim;
+  yKalkMs = millis();
+  yOtoHak = 0;   // ayrılınca kendiliğinden geri dönmesin
+  durum = DENGE;
+  motorEtkin(true);
+  Log.println(F("Istasyondan ayriliyor: once dogruluyor, sonra uzaklasiyor."));
+}
+
+// disDongu() içinden 50 Hz: motorlar kapalı, robot istasyonda
+void sarjModuAdimi() {
+  if (durum != DENGE) yKalkMs = 0;
+  if (durum != SARJDA) return;
+  uint32_t t = millis();
+  if (fabsf(aci - A.ofset) > DEVRILME_ACISI) {
+    durum = DEVRIK;
+    Log.println(F("! Robot istasyondan devrildi."));
+    return;
+  }
+  if (sarjda() || !ySarjOlculur) yKopmaMs = 0;
+  else if (yKopmaMs == 0) yKopmaMs = t;
+  else if (t - yKopmaMs > 1500) {
+    durum = BEKLE;   // istasyondan çekildi: motorlar kapalı kalır, dengeyi kullanıcı başlatır
+    Log.println(F("Robot istasyondan ayrildi, motorlar kapali. Denge icin BOOT ya da 'basla'."));
+    return;
+  }
+  // Eldivenle ayırma: istasyonun ters yönündeki komut 1 s sürerse
+  Command cikis = A.yn_yon >= 0 ? Command::Backward : Command::Forward;
+  if (!eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) || eldivenKomut() != cikis) yCikMs = 0;
+  else if (yCikMs == 0) yCikMs = t;
+  else if (t - yCikMs > 1000) { yCikMs = 0; sarjdanKalk(); }
+}
+
+// ---------------- Kendiliğinden başlama ----------------
+// Yeni bir görev başladı (denge başlatıldı ya da eldivenle hareket edildi): deneme hakkını yenile
+void yOtoYenile() { yOtoHak = Y_OTO_HAK; }
+
+void yOtoAdimi() {
+  static bool dinliyor = false;
+  static uint32_t bosMs = 0, pencereMs = 0;
+  bool elHareket = eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) && eldivenKomut() != Command::Stop;
+  bool uygun = A.yn_oto >= 1.0f && yOtoHak > 0 && durum == DENGE && yDurum == Y_YOK && test == T_YOK &&
+               hareket == H_YOK && !yKalkMs && !elHareket && fabsf(hedefHiz) + fabsf(hedefDonus) < 0.01f;
+  if (!uygun) {
+    if (dinliyor && yDurum == Y_YOK && test != T_IR) irKapat();
+    dinliyor = false;
+    return;
+  }
+  uint32_t t = millis();
+  uint16_t s, o, g, d;
+  if (!dinliyor) {
+    dinliyor = true;
+    irAc();
+    irSayilariAl(s, o, g, d);
+    bosMs = pencereMs = t;
+    return;
+  }
+  if (t - pencereMs < Y_GORUR_MS) return;
+  pencereMs = t;
+  irSayilariAl(s, o, g, d);
+  if (t - bosMs < (uint32_t)(A.yn_oto * 1000.0f)) return;
+  if (max(s, max(o, g)) < Y_OTO_PAKET) return;
+  yOtoHak--;
+  Log.printf("Istasyon goruldu (sol %u orta %u sag %u), yanasma kendiliginden basliyor.\n", s, o, g);
+  yanasmaBaslat();
 }
 
 void yanasmaDurumYaz(Stream& s) {

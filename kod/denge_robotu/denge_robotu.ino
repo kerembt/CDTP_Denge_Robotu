@@ -3,7 +3,7 @@
 //
 // Kontrol: tümleyici filtre (200 Hz) -> açı PID (200 Hz) <- hız PI (50 Hz)
 //          yön PI (50 Hz), ölü bölge telafisi, PWM pil voltajıyla ölçeklenir.
-// Güvenlik: 40° üstü motorlar kesilir; 1 s hız komutu gelmezse hedef hız 0 olur.
+// Güvenlik: 30° üstü motorlar kesilir; 1 s hız komutu gelmezse hedef hız 0 olur.
 // Komut kaynağı: eldiven paket gönderdiği sürece eldiven dinlenir, telefon (BLE) komutları reddedilir.
 //                Eldiven kapalıyken telefon dinlenir. Telefona 1 Hz şarj ve IMU eğimi gider.
 
@@ -23,8 +23,9 @@
 Iletisim Log;  // USB + Bluetooth
 
 // ---------------- Durum ----------------
-const uint8_t BEKLE = 0, DENGE = 1, DEVRIK = 2;
-const char* DURUM_AD[] = {"BEKLE", "DENGE", "DEVRIK"};
+// SARJDA: robot istasyona yaslanmış, motorların enerjisi kesik (şartname 4.3)
+const uint8_t BEKLE = 0, DENGE = 1, DEVRIK = 2, SARJDA = 3;
+const char* DURUM_AD[] = {"BEKLE", "DENGE", "DEVRIK", "SARJDA"};
 uint8_t durum = BEKLE;
 
 // ---------------- Kontrol değişkenleri ----------------
@@ -229,11 +230,23 @@ void disDongu() {
     if (!eldivenKontrolde) {
       // Eldiven açıldı: bundan sonra telefon dinlenmez, telefonun başlattığı hareket iptal
       Log.println(F("Eldiven baglandi: telefon komutlari dinlenmiyor."));
-      hareketIptal();
+      if (!yanasmaAktif()) hareketIptal();
     }
     Command k = eldivenKomut();
     static Command oncekiK = Command::Stop;
-    if (k != oncekiK) {
+    // Yanaşırken eldivenin DUR'u yok sayılır (boştaki el sürekli DUR gönderir). Hareket komutu 0.5 s kesintisiz
+    // sürerse yanaşma iptal olur ve komut uygulanır; daha kısa el oynamaları yanaşmayı bozmaz.
+    static uint32_t elHareketMs = 0;
+    bool yanasmaSurer = yanasmaAktif();
+    if (!yanasmaSurer || k == Command::Stop) elHareketMs = 0;
+    else if (elHareketMs == 0) elHareketMs = millis();
+    else if (millis() - elHareketMs >= 500) {
+      yanasmaIptal("eldivenden hareket komutu geldi");
+      yanasmaSurer = false;
+      oncekiK = Command::Stop;
+    }
+    if (k != Command::Stop && !yanasmaSurer) yOtoYenile();
+    if (!yanasmaSurer && k != oncekiK) {
       Log.printf("Eldiven komutu: %s\n", commandText(k));
       // Telefona komut olayı: gecikme = paketin gelişinden işlenmesine kadar geçen süre (ms)
       uint8_t sonuc = (k == Command::Stop || durum == DENGE) ? SONUC_UYGULANDI : SONUC_REDDEDILDI;
@@ -265,11 +278,15 @@ void disDongu() {
     eldivenKontrolde = true;
   } else if (eldivenKontrolde) {
     Log.println(F("Eldiven baglantisi koptu: duruyor. Telefon komutlari dinleniyor."));
-    hareketIptal();
-    hedefHiz = 0;  // eldiven sustu: dur ama dengede kal
-    hedefDonus = 0;
+    if (!yanasmaAktif()) {
+      hareketIptal();
+      hedefHiz = 0;  // eldiven sustu: dur ama dengede kal
+      hedefDonus = 0;
+    }
     eldivenKontrolde = false;
   }
+  sarjModuAdimi(); // istasyonda motorlar kapalıyken: kontak, devrilme ve çıkış komutu denetimi
+  yOtoAdimi();     // yn_oto açıksa istasyonu görünce yanaşmayı kendisi başlatır
   yanasmaAdimi();  // otonom yanaşma açıksa hedef hızı ve dönüşü o belirler (yanasma.ino)
   if (hareket != H_YOK) {
     hareketAdimi();
@@ -300,6 +317,7 @@ void disDongu() {
   }
   // İleri besleme: komut gelir gelmez gidiş yönüne eğil, hız hatasının birikmesini bekleme
   hedefAci = constrain(A.vkp * vHata + A.vki * vIntegral + A.vff * rampHiz, -A.max_egim, A.max_egim);
+  yaslanmaUygula();  // istasyona yaslanırken ya da istasyondan kalkarken hedef eğimi o belirler
 
   // Yön: + hedefDonus = sola dön (sağ teker daha hızlı)
   float tHata = rampDonus - (vSag - vSol);
@@ -313,6 +331,7 @@ void disDongu() {
 
 void basla() {
   if (!imuVar) { Log.println(F("IMU yok, baslatilamaz.")); return; }
+  if (durum == SARJDA) { Log.println(F("Robot istasyonda. Ayirmak icin: cik")); return; }
   float egim = aci - A.ofset;
   if (fabsf(egim) > BASLAMA_ACISI) {
     Log.printf("Egim %.1f derece. Robotu dik tut (+-%.0f icinde) ve tekrar dene.\n", egim, BASLAMA_ACISI);
@@ -322,6 +341,7 @@ void basla() {
   hedefAci = donusCikis = u = 0;
   hedefHiz = hedefDonus = rampHiz = rampDonus = 0;
   hareket = H_YOK;
+  yOtoYenile();
   durum = DENGE;
   motorEtkin(true);
   Log.println(F("Denge basladi. Durdurmak icin: dur"));
@@ -400,7 +420,8 @@ void hareketAdimi() {
 // Eldiven paket gönderdiği sürece telefon dinlenmez: komut reddedilir (DUR dahil).
 void telefonKomutu(uint8_t komut) {
   if (komut == TELEFON_YANAS || komut == TELEFON_CIK) {
-    if (eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) || durum != DENGE) {
+    bool uygun = durum == DENGE || (komut == TELEFON_CIK && durum == SARJDA);
+    if (eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) || !uygun) {
       Log.println(F("Telefon: yanasma/cikis reddedildi (eldiven acik ya da robot dengede degil)."));
       telefonKomutOlayi(komut, KAYNAK_TELEFON, SONUC_REDDEDILDI);
       return;
@@ -471,7 +492,7 @@ void izlemeTelemetriYaz() {
   v.pilYuzde = (uint8_t)lroundf(constrain((pv - PIL_BOS_VOLTAJ) / (PIL_DOLU_VOLTAJ - PIL_BOS_VOLTAJ), 0.0f, 1.0f) * 100.0f);
   v.sarjVar = SARJ_ALGILAMA_BAGLI;
   v.sarjda = sarjda();
-  v.mod = durum == DENGE ? "MANUAL" : "IDLE";
+  v.mod = durum == SARJDA ? "DOCKED" : durum != DENGE ? "IDLE" : yanasmaAktif() ? "AUTO_DOCK" : "MANUAL";
   v.komut = izlemeKomutAdi(telefonSonUygulananKomut());
   v.devrik = durum == DEVRIK;
   izlemeTelemetri(v);
@@ -498,11 +519,12 @@ void dugmeVeLed() {
     basmaBaslangic = millis();
   } else if (!islendi && millis() - basmaBaslangic >= DUGME_TUTMA_MS && (test == T_YOK || test == T_IR)) {
     islendi = true;
-    if (durum == DENGE) dur();
+    if (durum == DENGE || durum == SARJDA) dur();
     else basla();
   }
   bool led;
   if (durum == DENGE) led = true;
+  else if (durum == SARJDA) led = false;  // şarj göstergesiyle karışmasın, onu şarj devresi yakar
   else if (imuVar && fabsf(aci - A.ofset) < BASLAMA_ACISI) led = (millis() / 125) % 2;
   else led = false;
   digitalWrite(PIN_LED, led ? HIGH : LOW);

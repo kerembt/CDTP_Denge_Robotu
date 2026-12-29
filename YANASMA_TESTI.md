@@ -2,7 +2,7 @@
 
 Hazırlayan: Kerem Oda, 24.12.2026. Kod `kod/denge_robotu/yanasma.ino` içinde. 29.12.2026 sürümü: elektrikçinin en son kullandığı V7 yanaşma, 25 Aralık'taki kenar ölçme yöntemi, IR parazit süzgeci ve şarj ölçümü denetimi birleştirildi. Birleşik sürüm derlendi ama robotta henüz denenmedi. Denemeyi bu sırayla yapın.
 
-**Denerken eldiveni kapatın.** Eldiven açıkken robot yanaşmayı başlatmaz, başlamışsa iptal eder.
+Eldiven açıkken de yanaşır. Eldivenin DUR'u yok sayılır, 0,5 saniye süren bir hareket komutu yanaşmayı iptal eder. İlk denemelerde yine de kapalı tutun.
 
 ## 1. Gerekenler
 
@@ -45,7 +45,8 @@ Her adımda robotun yanında durun. Yanaşma sırasında herhangi bir sorun olur
    - V7 ile hizalanamazsa ekrana "V7 olmadi, kenar yontemine geciliyor" yazar ve öbür yöntemle devam eder: sol ve sağ alıcının gördüğü aralığın iki kenarını ölçüp ortasına döner. Bu sırada istasyondan öteye dönmesi normaldir.
    - Tam tur beklemeden yalnız kenar yöntemini denemek için `set yn_v7 0` yazın. Geri almak için `set yn_v7 1`.
    - Robot hep aynı tarafa kayık yanaşıyorsa: robotu elle tam istasyona çevirip dengedeyken `yanas kalib` yazın. Farkı kendisi ölçüp kaydeder. Bu ayar yalnız kenar yönteminde geçerlidir.
-4. **Çıkış.** Yerleşince `cik` yazın ya da **İSTASYONDAN ÇIK**'a basın. Robot 0.3 m geri gider.
+4. **Motorların kesilmesi.** Robot kontağa değince istasyona hafifçe eğilir, dayanınca motorlar kesilir ve ekrana "SARJDA" yazar. **İlk denemede elinizi robotun arkasında tutun**, istasyon robotu yeterince yüksekten desteklemiyorsa devrilebilir. İstemezseniz `set yn_kapat 0`.
+5. **Çıkış.** Yerleşince `cik` yazın ya da **İSTASYONDAN ÇIK**'a basın. Robot 0.3 m geri gider.
 
 ## 4. Ayarlanabilecekler
 
@@ -61,6 +62,9 @@ Hepsi `set <ad> <deger>` ile değişir, `kaydet` ile kalıcı olur.
 | yn_v7 | 1 | 1: önce V7, olmazsa kenar yöntemi. 0: yalnız kenar yöntemi, daha hızlı. |
 | yn_sure | 90 | Kenar yönteminde bu kadar saniyede yerleşemezse durur. V7'de yaklaşmaya geçmek için 60 saniye var. |
 | yn_cik_m | 0.3 | Çıkışta gidilecek mesafe (m). |
+| yn_kapat | 1 | 1: yerleşince yaslanıp motorları keser. 0: dengede bekler. |
+| yn_yasla | 3 | Motorlar kesilmeden önce istasyona eğilme (derece). |
+| yn_oto | 0 | 0: yalnız komutla başlar. 8 yapılırsa istasyonu görüp 8 s hareketsiz kalınca kendisi başlar. Önce komutla yanaşma çalışmalı. |
 
 ## 5. Sonuçları bildirin
 
