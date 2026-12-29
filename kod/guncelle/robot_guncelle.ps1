@@ -1,7 +1,7 @@
 # CDTP robotu kablosuz guncelleme (Bluetooth seri port ya da USB).
 # Kullanim: robot_guncelle.bat'a cift tikla. Farkli port icin: robot_guncelle.bat COM7
 # Once Arduino IDE'de: Sketch -> Export Compiled Binary (Partition Scheme: Minimal SPIFFS ... with OTA)
-param([string]$Port = "COM6", [string]$Bin = "")
+param([string]$Port = "COM6", [string]$Bin = "", [int]$Parca = 120, [int]$AraMs = 8)
 $ErrorActionPreference = "Stop"
 
 $robotKlasor = Split-Path -Parent $PSScriptRoot
@@ -44,8 +44,13 @@ try {
   $sp.Open()
   Start-Sleep -Milliseconds 2000
   $sp.DiscardInBuffer()
+  $sp.Write("`n")
+  Start-Sleep -Milliseconds 300
   $sp.Write("tel 0`n")
   Start-Sleep -Milliseconds 500
+  $sp.Write("durum`n")
+  Start-Sleep -Milliseconds 1500
+  Write-Host ($sp.ReadExisting())
   $sp.DiscardInBuffer()
   $sp.Write(("guncelle {0} {1}`n" -f $veri.Length, $md5))
   $hazir = SatirBekle "OTA HAZIR"
@@ -55,9 +60,13 @@ try {
   $gonderilen = 0
   $sure = [Diagnostics.Stopwatch]::StartNew()
   $sonYazdirma = 0
+  $sonYuzde = -5
   while ($gonderilen -lt $veri.Length) {
     $n = [Math]::Min($blok, $veri.Length - $gonderilen)
-    $sp.Write($veri, $gonderilen, $n)
+    for ($k = 0; $k -lt $n; $k += $Parca) {
+      $sp.Write($veri, $gonderilen + $k, [Math]::Min($Parca, $n - $k))
+      if ($AraMs -gt 0) { Start-Sleep -Milliseconds $AraMs }
+    }
     $gonderilen += $n
     $ok = SatirBekle "OTA OK"
     if ([int64]($ok.Split(' ')[2]) -ne $gonderilen) { throw ("Sira hatasi: {0}" -f $ok) }
@@ -65,6 +74,7 @@ try {
       $sonYazdirma = $sure.ElapsedMilliseconds
       $yuzde = [int](100 * $gonderilen / $veri.Length)
       $hiz = $gonderilen / 1024 / [Math]::Max(0.1, $sure.Elapsed.TotalSeconds)
+      if ($yuzde -ge $sonYuzde + 5) { $sonYuzde = $yuzde; Write-Host ("%{0}  ({1:N1} KB/s)" -f $yuzde, $hiz) }
       Write-Progress -Activity "Robot guncelleniyor" -Status ("%{0}  ({1:N1} KB/s)" -f $yuzde, $hiz) -PercentComplete $yuzde
     }
   }
@@ -78,8 +88,18 @@ try {
 catch {
   Write-Host ""
   Write-Host ("GUNCELLEME YAPILMADI: {0}" -f $_.Exception.Message)
+  Write-Host ("Gonderilen: {0} bayt" -f $gonderilen)
   Write-Host "Robot eski yazilimla calismaya devam ediyor."
-  if ($sp.IsOpen) { try { $sp.Write("`n") } catch {} }
+  if ($sp.IsOpen) {
+    try {
+      Write-Host $sp.ReadExisting()
+      $sp.Write("`n")
+      Start-Sleep -Milliseconds 500
+      $sp.Write("durum`n")
+      Start-Sleep -Milliseconds 2000
+      Write-Host $sp.ReadExisting()
+    } catch { Write-Host ("Robot cevap vermiyor: {0}" -f $_.Exception.Message) }
+  }
 }
 finally {
   if ($sp.IsOpen) { $sp.Close() }
