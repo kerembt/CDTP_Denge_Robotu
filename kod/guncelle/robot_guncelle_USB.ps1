@@ -37,6 +37,13 @@ Copy-Item -LiteralPath $sec -Destination $gecSec -Force
 Copy-Item -LiteralPath $bol -Destination $gecBol -Force
 $env:PYTHONIOENCODING = "utf-8:replace"
 
+# Eldivenin karti takiliysa robot yazilimi ona yazilmasin
+$bilgi = (& $arac.FullName --port $port --baud 115200 read_mac 2>&1 | Out-String)
+if ($bilgi -match '30:76:f5:92:31:ac') {
+  Write-Output "GUNCELLEME YAPILMADI: takili kart eldiven. Eldiveni cikar, robotun kablosunu tak."
+  exit 1
+}
+
 $surum = (& $arac.FullName version 2>&1 | Out-String)
 $komut = "write_flash"
 if ($surum -match 'v([5-9]|\d\d)\.') { $komut = "write-flash" }
@@ -57,6 +64,16 @@ try {
   Start-Sleep -Seconds 15
   $sp.Write("durum`n")
   Start-Sleep -Seconds 2
+  # ayar_gonder.txt icindeki satirlar (set ..., kaydet) bir kez robota gonderilir
+  $ayar = Join-Path $PSScriptRoot "ayar_gonder.txt"
+  if (Test-Path -LiteralPath $ayar) {
+    foreach ($satir in @(Get-Content -LiteralPath $ayar | Where-Object { $_.Trim() })) {
+      Write-Output ("> " + $satir.Trim())
+      $sp.Write($satir.Trim() + "`n")
+      Start-Sleep -Milliseconds 700
+    }
+    Clear-Content -LiteralPath $ayar
+  }
   $sp.Write("liste`n")
   Start-Sleep -Seconds 3
   Write-Output $sp.ReadExisting()

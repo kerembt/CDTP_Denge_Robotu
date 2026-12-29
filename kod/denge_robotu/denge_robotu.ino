@@ -247,6 +247,7 @@ void disDongu() {
       oncekiK = Command::Stop;
     }
     if (k != Command::Stop && !yanasmaSurer) yOtoYenile();
+    bool elDurdu = !yanasmaSurer && k == Command::Stop && oncekiK != Command::Stop;
     if (!yanasmaSurer && k != oncekiK) {
       Log.printf("Eldiven komutu: %s\n", commandText(k));
       // Telefona komut olayı: gecikme = paketin gelişinden işlenmesine kadar geçen süre (ms)
@@ -264,16 +265,16 @@ void disDongu() {
       }
       oncekiK = k;
     }
-    if (A.el_mod <= 0.5f) {
-      // Sürekli kip: hız elin eğimiyle orantılı (eşikte %50, 40° ve üstü %100)
-      int ex = 0, ey = 0;
-      float oran = 0.5f;
-      if (eldivenEgim(ex, ey)) {
-        int ea = (k == Command::Forward || k == Command::Backward) ? abs(ey) : abs(ex);
-        oran = constrain(0.5f + (ea - 22) / 36.0f, 0.5f, 1.0f);
+    if (A.el_mod <= 0.5f && !yanasmaSurer) {
+      // Sürekli kip: el eğik kaldığı sürece sabit hızla git ya da dön, el ortaya gelince (DUR) hemen dur
+      if (k != Command::Stop) {
+        hareket = H_YOK;
+        durusHizli = false;
+        hedefHiz = k == Command::Forward ? A.el_hiz : k == Command::Backward ? -A.el_hiz : 0.0f;
+        hedefDonus = k == Command::Left ? A.el_donus : k == Command::Right ? -A.el_donus : 0.0f;
+      } else if (elDurdu) {
+        hareketIptal();
       }
-      hedefHiz = k == Command::Forward ? A.el_hiz * oran : k == Command::Backward ? -A.el_hiz * oran : 0.0f;
-      hedefDonus = k == Command::Left ? A.el_donus * oran : k == Command::Right ? -A.el_donus * oran : 0.0f;
     }
     sonKomutMs = millis();
     eldivenKontrolde = true;
