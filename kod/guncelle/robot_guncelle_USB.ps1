@@ -27,10 +27,17 @@ Write-Output ("Arac  : {0}" -f $arac.FullName)
 Write-Output ""
 Write-Output "Yaziliyor, yaklasik 2 dakika. 'Connecting....' yazisinda takilirsa ESP32 uzerindeki BOOT tusuna basili tut."
 
+# Klasor adindaki Turkce harfler araca sorun cikarmasin diye dosyalar gecici klasore kopyalanir
+$gecBin = Join-Path $env:TEMP "gr43_yazilim.bin"
+$gecSec = Join-Path $env:TEMP "gr43_boot_app0.bin"
+Copy-Item -LiteralPath $bin.FullName -Destination $gecBin -Force
+Copy-Item -LiteralPath $sec -Destination $gecSec -Force
+$env:PYTHONIOENCODING = "utf-8:replace"
+
 $surum = (& $arac.FullName version 2>&1 | Out-String)
 $komut = "write_flash"
 if ($surum -match 'v([5-9]|\d\d)\.') { $komut = "write-flash" }
-& $arac.FullName --chip esp32 --port $port --baud 115200 $komut 0xe000 $sec 0x10000 $bin.FullName 2>&1 |
+& $arac.FullName --chip esp32 --port $port --baud 115200 $komut 0xe000 $gecSec 0x10000 $gecBin 2>&1 |
   ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\s*Writing at .*(\d\d?|\d\.\d) ?%' -or $_ -match '\b[05]0(\.0)? ?%' }
 if ($LASTEXITCODE -ne 0) {
   Write-Output ("GUNCELLEME YAPILMADI: esptool hata kodu {0}. Arduino IDE seri ekrani aciksa kapat, tekrar dene." -f $LASTEXITCODE)
