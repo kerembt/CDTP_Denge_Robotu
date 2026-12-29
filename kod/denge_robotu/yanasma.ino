@@ -61,7 +61,7 @@ const float Y_DUZELT = 3.0f;         // derece: tek alıcı görüyorsa bir sefe
 const uint8_t Y_DUZELT_MAX = 8;      // ilerlemeden art arda bu kadar düzeltme olursa yeniden ölç
 const uint8_t Y_DENEME_MAX = 5;      // en fazla ölçüm sayısı
 const float Y_TARAMA_MAX = 200.0f;   // derece: tek yönde en uzun ölçüm dönüşü
-const float Y_BOSLUK_MAX = 90.0f;    // derece: bir yan bıraktıktan sonra öbürünü en fazla bu kadar ara
+const float Y_BOSLUK_MAX = 130.0f;    // derece: bir yan bıraktıktan sonra öbürünü en fazla bu kadar ara
 const float Y_ARAMA_MAX = 390.0f;    // derece: güçlü sinyal bulunamadan en fazla dönüş (bir turdan biraz fazla)
 const float Y_YOL_MAX = 2.0f;        // m: bir yanaşmada en uzun yol
 const float Y_EKSEN_MAX = 45.0f;     // derece
@@ -167,7 +167,7 @@ uint32_t yCarpMs = 0, yDuzMs = 0, ySapMs = 0;
 // Tutmadıysa robot istasyonun yüzüne paralel hale gelir (yüzün yönü böylece ölçülür), geri çekilir, pinin
 // karşısına geçer ve dik olarak yeniden yanaşır.
 const float Y_CEK_EGIM = 1.0f;          // derece: çekme denemesinde geriye en büyük eğim
-const uint32_t Y_CEK_MS = 2600;         // çekme denemesinin süresi
+const uint32_t Y_CEK_MS = 3000;         // çekme denemesinin süresi
 const float Y_CEK_YOL = 0.015f;         // m: bundan fazla geri gelebildiyse pin tutmuyor
 const float Y_PARALEL_HIZ = 0.12f;      // tur/s fark: istasyon yüzüne paralel olurken dönüş
 const float Y_PARALEL_MAX = 40.0f;      // derece: bu kadar döndüyse öbür köşe istasyonun dışında
@@ -184,10 +184,14 @@ int8_t yParYon = 0;
 float yYasYon = 0, yParSonYon = 0, yCekYol = 0;
 uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
+float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
+float yBasEgim = 0;        // derece: istasyona bastırma eğimi, robot durdukça yavaşça artar
+const float Y_BAS_HIZ = 0.12f;   // tur/s: bastırırken hedef hız, robot bundan hızlı gidemez
+bool yParGerek = false;    // pin ilk değişte tutmadı: sonraki değişte yüze dik yönü ölç
 bool yDayandiMi = false;   // yaslanınca gövdenin gerçekten durduğu görüldü
 float yParA = 0;
 uint8_t yOturDeneme = 0, yDesenNo = 0, yKonAdim = 0;
-const uint32_t Y_YASLAN_MAX_MS = 5000;
+const uint32_t Y_YASLAN_MAX_MS = 8000;
 const float Y_YASLAN_YOL = 0.04f;    // m: eğilirken bundan fazla giderse önünde istasyon yok
 const uint8_t Y_YASLAN_DENEME = 4;
 uint8_t yYasDeneme = 0;
@@ -393,7 +397,7 @@ void yanasmaBaslat() {
   yYasDeneme = 0;
   yPx = yPy = 0;
   yPoSol = konumSol(); yPoSag = konumSag();
-  yNorVar = yElVar = yDuz = yTuttu = false;
+  yNorVar = yElVar = yDuz = yTuttu = yParGerek = false;
   yOturDeneme = yDesenNo = 0;
   yKontakGuvenilir = !sarjda();
   if (!yKontakGuvenilir)
@@ -468,12 +472,14 @@ void yYaklasBasla() {
   yDuzMs = millis();
   ySapMs = 0;
   yYakHedef = yHedef;
+  yEnIleri = yYol();
   yanasmaDurumu(Y_YAKLAS);
 }
 
 // Yaklaşırken 50 Hz: robot yol alıyorken birden duruyorsa istasyona değmiştir. Beklemeden yaslanmaya geçilir,
 // yoksa pinler tutmuşken itmeye devam eden motorlar gövdeyi geriye devirir.
 bool yCarpti(uint32_t t) {
+  yEnIleri = fmaxf(yEnIleri, yYol());
   yHizOrt += 0.06f * (A.yn_yon * 0.5f * (vSol + vSag) - yHizOrt);   // yaklaşık 0.3 s ortalama
   if (yHizOrt > 0.6f * A.yn_hiz) ySeyir = true;
   // Bir teker köşeye takıldıysa öbürü gitmeye devam eder ve robot yönünden sapar
@@ -1025,14 +1031,15 @@ void yanasmaAdimi() {
 void yaslanBasla() {
   float yon = yRobotYonu(), sap = yon - yHedef;
   yYasBas = A.vki * vIntegral;   // hız döngüsünün o anki dengesi: geçiş sarsmasın
-  yYasYol = yYol();
+  yYasYol = fmaxf(yYol(), yEnIleri);   // robot değince geri sektiyse asıl temas yeri en ileri noktadır
+  yBasEgim = 0;
   yDurduMs = 0;
   hedefHiz = hedefDonus = 0;
   tIntegral = 0;
   // Köşeden değdiyse robot takılan tekerin çevresinde sapmıştır: aynı yöne dönmeye devam edince öbür köşe de değer
   // ve durur. Sonra ters yöne dönüp öbür sınırı bulur; ikisinin ortası istasyon yüzüne tam dik yöndür.
   yParYon = sap >= 0 ? 1 : -1;
-  yParBitti = yDurum != Y_YAKLAS || yKontakta() || yNorVar;
+  yParBitti = yDurum != Y_YAKLAS || yKontakta() || yNorVar || !yParGerek;
   yParFaz = yParSay = 0;
   yDayandiMi = false;
   yYasYon = yParSonYon = yon;
@@ -1077,7 +1084,7 @@ void yGeriBasla(const char* neden) {
   yBaslangicMs = millis();
   yDeneme = yDuzeltme = yYasDeneme = 0;
   yYolBas = yYol();
-  if (yElVar && ++yDesenNo >= Y_DESEN_ADET) yNorVar = yElVar = false;   // yön yanlış ölçülmüş olabilir, baştan
+  if (yElVar && ++yDesenNo >= Y_DESEN_ADET) yNorVar = yElVar = yParGerek = false;   // yön yanlış ölçülmüş olabilir, baştan
   yHedef = yNorVar ? yNor + 360.0f * roundf((yRobotYonu() - yNor) / 360.0f) : yRobotYonu();
   vIntegral = tIntegral = 0;
   yanasmaDurumu(Y_GERI);
@@ -1133,13 +1140,24 @@ void yKonumAdimi(uint32_t t, float yon) {
 void yCekAdimi(uint32_t t) {
   float geri = yCekYol - yYol();
   hedefHiz = hedefDonus = 0;
-  if (geri > Y_CEK_YOL) { yGeriBasla("pin tutmadi"); return; }
+  if (geri > Y_CEK_YOL) {
+    if (!yNorVar && !yParGerek) {   // ilk değiş: hemen yeniden değip istasyonun yüzüne dik yönü ölç
+      yParGerek = true;
+      Log.println(F("Pin tutmadi, yeniden degip yonu olcecek."));
+      vIntegral = A.vki > 0 ? yYasBas / A.vki : 0;
+      yHedef = yYakHedef;
+      yYaklasBasla();
+      return;
+    }
+    yGeriBasla("pin tutmadi");
+    return;
+  }
   if (t - yDurumMs < Y_CEK_MS) return;
   Log.printf("Pin tutuyor (cekince %.0f mm geldi).\n", 1000.0f * geri);
-  yYasBas = -A.yn_yon * Y_CEK_EGIM;
   yYasYol = yYol();
   yDurduMs = 0;
   yTuttu = yParBitti = true;
+  yBasEgim = -Y_CEK_EGIM;
   yanasmaDurumu(Y_YASLAN);
 }
 
@@ -1191,7 +1209,6 @@ void yaslanAdimi(uint32_t t) {
     }
     if (!yKontakta() && !yTuttu) {
       // Gerilim yok: pin tutmuş ama ölçülemiyor olabilir. Çekerek dene.
-      if (!yNorVar) { yNor = yon; yNorVar = true; }
       yCx = yPx; yCy = yPy;
       yCekYol = yYol();
       yanasmaDurumu(Y_CEK);
@@ -1227,15 +1244,20 @@ void yaslanAdimi(uint32_t t) {
 // disDongu() içinden: yaslanırken ve istasyondan kalkarken hedef eğimi belirler
 void yaslanmaUygula() {
   uint32_t t = millis();
-  if (yDurum == Y_YASLAN) {
-    float p = constrain((t - yDurumMs) / (float)Y_YASLAN_MS, 0.0f, 1.0f);
-    // Hız döngüsünün yalnız P kısmı + istasyona doğru yavaşça büyüyen eğim: sekmeyi frenler, gövdeyi dayalı tutar
-    hedefAci = constrain(A.vkp * (0.0f - 0.5f * (vSol + vSag)) + yYasBas * (1.0f - p) + p * A.yn_yon * A.yn_yasla, -A.max_egim, A.max_egim);
-    vIntegral = 0;
-  } else if (yDurum == Y_CEK) {
-    float p = constrain((t - yDurumMs) / (0.8f * Y_CEK_MS), 0.0f, 1.0f);
-    float e = A.yn_yasla * (1.0f - p) - Y_CEK_EGIM * p;
-    hedefAci = constrain(A.vkp * (-A.yn_yon * 0.10f * p - 0.5f * (vSol + vSag)) + A.yn_yon * e, -A.max_egim, A.max_egim);
+  if (yDurum == Y_YASLAN || yDurum == Y_CEK) {
+    // Bastırma ve çekme hız sınırlıdır: eğim ancak robot durdukça büyür, robot hızlanırsa azalır. Sabit eğim
+    // verilince robot istasyona koşup çarpıyor ve 10 cm geri sekiyordu.
+    float v = A.yn_yon * 0.5f * (vSol + vSag);   // + istasyona doğru
+    if (yDurum == Y_YASLAN) {
+      float e = Y_BAS_HIZ - v;
+      yBasEgim = constrain(yBasEgim + 10.0f * e * DT * DIS_DONGU_BOLEN, -1.5f, A.yn_yasla);
+      hedefAci = yYasBas + A.yn_yon * (1.5f * A.vkp * e + yBasEgim);
+    } else {   // çekme: bastırmadan geriye eğilmeye yavaş geçiş, ani hareket tutan pini de koparıyor
+      float p = constrain((t - yDurumMs) / (0.8f * Y_CEK_MS), 0.0f, 1.0f);
+      float ilk = 1.5f * A.vkp * Y_BAS_HIZ + yBasEgim;
+      hedefAci = yYasBas + A.yn_yon * (ilk * (1.0f - p) - Y_CEK_EGIM * p + A.vkp * (-0.10f * p - v));
+    }
+    hedefAci = constrain(hedefAci, -A.max_egim, A.max_egim);
     vIntegral = 0;
   } else if (yKalkMs) {
     float p = (t - yKalkMs) / (float)Y_KALK_MS;

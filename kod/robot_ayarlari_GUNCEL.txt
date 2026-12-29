@@ -30,9 +30,10 @@ yn_yon 1
 yn_ters -1
 yn_v7 0
 yn_kapat 1
-yn_oto 8
+yn_oto 5
+yn_ara 0.22
 yn_hiz 0.2
-yn_yasla 3
+yn_yasla 2
 
 Denge: kd 0.003 ve buyuk olu bolge (0.065, 0.1, 0.085, 0.12) saniyede 3 kez titretiyordu, kd 0.005 daha da artirdi. Yukaridaki degerlerle titreme kesildi.
 Yanasma: sol ve sag alici yazilima gore ters, bu yuzden yn_ters -1. yn_yon -1 iken robot istasyondan uzaklasti, 1 yapildi.
