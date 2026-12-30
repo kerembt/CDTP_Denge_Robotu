@@ -1803,16 +1803,19 @@ void sarjModuAdimi() {
     Log.println(F("Robot istasyondan ayrildi, motorlar kapali. Denge icin BOOT ya da 'basla'."));
     return;
   }
-  // Eldivenle ayırma: istasyonun ters yönündeki komut 1 s sürerse
-  Command cikis = A.yn_yon >= 0 ? Command::Backward : Command::Forward;
+  // Eldivenle ayırma: istasyonun ters yönündeki komut ELDIVEN_IPTAL_MS sürerse
+  Command cikis = yanasmaCikisYonu();
   if (!eldivenAktif(ELDIVEN_ZAMAN_ASIMI_MS) || eldivenKomut() != cikis) yCikMs = 0;
   else if (yCikMs == 0) yCikMs = t;
-  else if (t - yCikMs > 1000) { yCikMs = 0; sarjdanKalk(); }
+  else if (t - yCikMs > ELDIVEN_IPTAL_MS) { yCikMs = 0; sarjdanKalk(); }
 }
 
 // ---------------- Kendiliğinden başlama ----------------
 // Yeni bir görev başladı (denge başlatıldı ya da eldivenle hareket edildi): deneme hakkını yenile
 void yOtoYenile() { yOtoHak = Y_OTO_HAK; }
+void yOtoBitir() { yOtoHak = 0; }   // eldivenle yeniden sürülene kadar kendiliğinden başlama
+// İstasyondan uzaklaştıran eldiven yönü
+Command yanasmaCikisYonu() { return A.yn_yon >= 0 ? Command::Backward : Command::Forward; }
 
 void yOtoAdimi() {
   static bool dinliyor = false;

@@ -14,6 +14,7 @@ constexpr int PIN_SOL_ENK_B = 33;  // Sol motor yeşil
 constexpr int PIN_SAG_ENK_A = 18;  // Sağ motor sarı
 constexpr int PIN_SAG_ENK_B = 19;  // Sağ motor yeşil
 
+constexpr uint32_t ELDIVEN_IPTAL_MS = 3000;   // el bu kadar geri eğik tutulursa yanaşma iptal / istasyondan ayrılma
 constexpr int PIN_SDA = 21;        // IMU SDA
 constexpr int PIN_SCL = 22;        // IMU SCL
 constexpr int PIN_IMU_INT = 23;    // IMU INT (şimdilik kullanılmıyor)

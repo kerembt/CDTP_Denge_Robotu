@@ -264,18 +264,22 @@ void disDongu() {
     }
     Command k = eldivenKomut();
     static Command oncekiK = Command::Stop;
-    // Yanaşırken eldivenin DUR'u yok sayılır (boştaki el sürekli DUR gönderir). Hareket komutu 0.5 s kesintisiz
-    // sürerse yanaşma iptal olur ve komut uygulanır; daha kısa el oynamaları yanaşmayı bozmaz.
+    // Yanaşırken eldivenin DUR'u ve bütün hareket komutları yok sayılır: kol indirilince ya da el titreyince yanaşma
+    // bozulmasın. Tek istisna: el istasyonun ters yönüne (geri) ELDIVEN_IPTAL_MS kesintisiz eğilirse yanaşma iptal olur.
     static uint32_t elHareketMs = 0;
     bool yanasmaSurer = yanasmaAktif();
-    if (!yanasmaSurer || k == Command::Stop) elHareketMs = 0;
+    static bool iptalSonrasi = false;   // iptalden sonra el bir kez düzelmeden otonom yanaşma hakkı yenilenmez
+    if (!yanasmaSurer || k != yanasmaCikisYonu()) elHareketMs = 0;
     else if (elHareketMs == 0) elHareketMs = millis();
-    else if (millis() - elHareketMs >= 500) {
-      yanasmaIptal("eldivenden hareket komutu geldi");
+    else if (millis() - elHareketMs >= ELDIVEN_IPTAL_MS) {
+      yanasmaIptal("eldivenle iptal edildi (el geri egildi)");
+      yOtoBitir();
+      iptalSonrasi = true;
       yanasmaSurer = false;
       oncekiK = Command::Stop;
     }
-    if (k != Command::Stop && !yanasmaSurer) yOtoYenile();
+    if (k == Command::Stop) iptalSonrasi = false;
+    if (k != Command::Stop && !yanasmaSurer && !iptalSonrasi) yOtoYenile();
     bool elDurdu = !yanasmaSurer && k == Command::Stop && oncekiK != Command::Stop;
     if (!yanasmaSurer && k != oncekiK) {
       Log.printf("Eldiven komutu: %s\n", commandText(k));
