@@ -228,6 +228,9 @@ const uint32_t Y_SUS_MS = 90000;     // istasyon susarsa dayalı beklenecek en u
 bool yPilSus = false;
 uint32_t yPilBas = 0;                // 0: robot daha durulmadı
 uint8_t yPilDeneme = 0;
+bool yMiknatis = false;       // geri çekilmek istedi ama mıknatıs bırakmadı: pin tutuyor, bir daha asılma
+float yGeriYol0 = 0;
+const uint32_t Y_PIL_MIK_MS = 25000;   // mıknatıs tutarken şarjın başlaması beklenen en uzun süre
 // İnce arama: iki yan alıcı da görürken pin tutmadıysa robot en çok 1-2 cm yandadır, IR bundan iyisini ölçemez. O yerin
 // çevresi 6 mm'lik adımlarla denenir. Konum enkoderden tutulur (gelişler arası fark 2-3 mm), IR düzeltmesi yapılmaz.
 const float Y_ARA_YER[] = {-0.006f, -0.012f, -0.018f, -0.024f, 0.006f, 0.012f};   // m, + sola
@@ -458,7 +461,7 @@ void yanasmaBaslat() {
   yNorVar = yElVar = yDuz = yTuttu = yParGerek = false;
   yOturDeneme = yDesenNo = 0;
   yYanDeneme = yPilDeneme = 0;
-  yArama = false;
+  yArama = yMiknatis = false;
   yBasVar = false;
   yKontakGuvenilir = !sarjda();
   if (!yKontakGuvenilir)
@@ -744,7 +747,7 @@ void yBirakAdimi(uint32_t t) {
     yPilRef = yPilYol > 8.0f ? fminf(yPilTop / yPilN, yPilYol + 0.02f) : yPilTop / yPilN;
     yPilTop = yPilN = 0;
     Log.printf("Dayali duruyor, yan alicilar %lu ve %lu ms once gordu, pil %.2f V.\n", (unsigned long)s0, (unsigned long)s1, pil);
-    if (yan != 0 && !yArama && !yKontakta() && pil - yPilRef < 0.08f && yYanDuzelt(t, yan)) {
+    if (yan != 0 && !yArama && !yMiknatis && !yKontakta() && pil - yPilRef < 0.08f && yYanDuzelt(t, yan)) {
       motorEtkin(true);
       yKacmaMs = t + 1500;
       return;
@@ -772,7 +775,8 @@ void yBirakAdimi(uint32_t t) {
     float artis = yPilTop / yPilN - yPilRef;
     if (gecen < Y_PIL_EN_AZ_MS) return;
     if (artis >= A.yn_pil + (gecen < Y_PIL_SON_MS ? 0.015f : 0)) Log.printf("Pin tuttu: pil %+.2f V yukseldi, sarj basladi.\n", artis);
-    else if (gecen < Y_PIL_SON_MS) return;
+    else if (gecen < (yMiknatis ? Y_PIL_MIK_MS : Y_PIL_SON_MS)) return;
+    else if (yMiknatis) Log.println(F("Miknatis tutuyor ama pil yukselmedi: istasyonun beslemesine ve pinlere bak. Dayali kaliyor."));
     else if (yPilDeneme < Y_PIL_DENEME) {
       Log.printf("Sarj baslamadi (pil %+.2f V), kalkip yeniden deneyecek.\n", artis);
       float kay = yan != 0 ? yan : Y_PIL_KAY[yPilDeneme];
@@ -1506,12 +1510,22 @@ void yGeriBasla(const char* neden) {
   if (yElVar && ++yDesenNo >= Y_DESEN_ADET) yNorVar = yElVar = yParGerek = false;   // yön yanlış ölçülmüş olabilir, baştan
   yHedef = yNorVar ? yNor + 360.0f * roundf((yRobotYonu() - yNor) / 360.0f) : yRobotYonu();
   vIntegral = tIntegral = 0;
+  yGeriYol0 = yYol();
+  yMiknatis = false;
   yanasmaDurumu(Y_GERI);
 }
 
 void yGeriAdimi(uint32_t t, float yon) {
   float uzak = yNorVar ? yYuzeUzaklik() : yYolBas - yYol();
   hedefDonus = yYonTut(yon);
+  // Mıknatıs tutuyorsa robot asılsa da kımıldamaz. Asılmayı sürdürünce pini koparıp kendini fırlatıyordu (30 Aralık
+  // 03:23): pin yerinde demektir, geri yaslanıp motorları kes ve orada kal.
+  if (t - yDurumMs > 1800 && t - yDurumMs < 4000 && yDegdi && fabsf(yYol() - yGeriYol0) < 0.012f) {
+    Log.println(F("Miknatis tutuyor, geri cekilmeyi birakti: dayali kalacak."));
+    yMiknatis = true;
+    yaslanBasla();
+    return;
+  }
   if (uzak < Y_GERI_YOL && t - yDurumMs < 12000) { hedefHiz = -A.yn_yon * 0.35f; return; }
   yDuz = false;
   if (yNorVar && yElVar) yKonumBasla();
