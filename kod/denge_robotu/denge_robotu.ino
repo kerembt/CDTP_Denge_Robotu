@@ -50,6 +50,7 @@ float hareketHedef = 0;   // H_DUZ: teker turu (ortalama), H_DONUS: teker turu f
 float hBasSol = 0, hBasSag = 0;  // başlangıçtaki teker konumları (tur)
 uint32_t sonKomutMs = 0;
 uint32_t tik = 0, gecikme = 0, imuHata = 0, enkGurultu = 0;
+uint32_t imuKopma = 0, imuKopmaEnUzun = 0;   // atlatılan kopma sayısı ve en uzunu (x 5 ms)
 uint32_t sonTikUs = 0;
 bool telemetri = false;
 bool imuVar = false;
@@ -146,18 +147,29 @@ void loop() {
 void kontrolAdimi() {
   float ivmeAci, hiz;
   // Tek tük I2C hatalarında (motor açılırken gürültü) dengeyi bozma: son motor komutu 5 ms daha sürer.
-  // Arka arkaya IMU_HATA_SINIRI okuma (20 x 5 ms = 100 ms) kaçarsa motorlar kesilir.
+  // Arka arkaya IMU_HATA_SINIRI okuma (60 x 5 ms = 0.3 s) kaçarsa motorlar kesilir. Motor kesmek kesin düşmek demek,
+  // temas çoğunlukla daha önce geri geliyor.
   static uint8_t ardisikHata = 0;
-  const uint8_t IMU_HATA_SINIRI = 20;
+  const uint8_t IMU_HATA_SINIRI = 60;
   if (!imuVar || !imuOku(ivmeAci, hiz)) {
     imuHata++;
     if (ardisikHata < 255) ardisikHata++;
+    // Kör kalınca son güçle itmeyi sürdürme: gücü yavaşça bırak, dönüşü durdur
+    if (durum == DENGE && ardisikHata > 2 && motorEtkinMi()) {
+      u *= 0.93f;
+      motorSur(u, u);
+    }
     if (durum == DENGE && (!imuVar || ardisikHata >= IMU_HATA_SINIRI)) {
       motorDurdur();
       durum = DEVRIK;
       Log.println(F("! IMU okunamadi, motorlar kesildi."));
     }
     return;
+  }
+  if (ardisikHata > 4) {   // kopma bitti: eski açıdan yavaş yavaş gelme, ivmeölçerden hemen al
+    aci = ivmeAci;
+    imuKopma++;
+    if (ardisikHata > imuKopmaEnUzun) imuKopmaEnUzun = ardisikHata;
   }
   ardisikHata = 0;
   aciHizi = hiz;
@@ -839,6 +851,7 @@ void durumYaz() {
   Log.printf("IMU: %s (0x%02X)  okuma hatasi: %lu  dongu gecikmesi: %lu\n", imuVar ? "var" : "YOK", imuVar ? imuKimlik() : 0,
                 (unsigned long)imuHata, (unsigned long)gecikme);
   imuHataYaz(Log);
+  Log.printf("IMU atlatilan kopma: %lu, en uzunu %lu ms\n", (unsigned long)imuKopma, (unsigned long)imuKopmaEnUzun * 5);
   eldivenDurum(Log);
   telefonDurum(Log);
   izlemeDurum(Log);
