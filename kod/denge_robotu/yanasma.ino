@@ -185,6 +185,7 @@ uint32_t yParMs = 0;
 uint8_t yParFaz = 0, yParSay = 0;
 float yEnIleri = 0;        // m: yaklaşırken varılan en ileri nokta (istasyonun önü)
 uint32_t yIleriMs = 0;      // son 1 cm ilerlediği an
+uint32_t yDarbeMs = 0;      // yaklaşırken gövdenin son sarsıldığı an, 0: hiç
 float yIleriYol = 0;        // m: o andaki yol
 float yYakYol = 0;         // m: yaklaşmanın başladığı yer
 int8_t yOrtala = 0;        // yaklaşırken ortalama dönüşünün yönü (0: yok)
@@ -212,6 +213,7 @@ const float Y_KACMA_GUC = 0.55f;     // 0..1
 const float Y_BIRAK_ARKA = -5.0f;    // derece: geriye düşüyorsa motorları geri aç
 uint8_t yDegSay = 0;
 const float Y_CARPMA_DON = 30.0f;    // derece/s
+const float Y_DARBE_DON = 22.0f;     // derece/s
 uint32_t yPilMs = 0;
 uint8_t yPilSay = 0;
 // Pinler tuttu mu: motorlar kapalı, robot dayalı dururken pil gerilimine bakılır. Kayıtlarda şarj başlayınca ilk
@@ -620,7 +622,10 @@ bool yDayandi(uint32_t t) {
   float beklenen = A.yn_hiz * PI * A.teker_cap * (t - yDayanMs) / 1000.0f;
   if (yYol() - yDayanYol >= 0.25f * beklenen) return false;
   // Kontak görünmese de dayandığımızı biliyoruz: yaslanıp motorları kes
-  if (A.yn_kapat > 0.5f && !yKalibre) { if (!yYanDuzelt(t, 0)) yaslanBasla(); return true; }
+  if (A.yn_kapat > 0.5f && !yKalibre) {
+    if (!yYanDuzelt(t, 0)) yaslanBasla();
+    return true;
+  }
   yanasmaIptal(yKontakGuvenilir ? "istasyona dayandi, ilerleyemiyor. Sarj gerilimi yok, kontaklari kontrol et"
                                 : "istasyona dayandi, durdu. Sarj olculemiyor, isiktan kontrol et");
   hareketIptal();   // itmeye devam etmesin, olduğu yerde dengede kalsın
@@ -645,6 +650,7 @@ void yYaklasBasla() {
   yPktYol[0] = yPktYol[1] = yYakYol;
   yOrtala = 0;
   yEnIleri = yYol();
+  yDarbeMs = 0;
   yIleriYol = yYol();
   yIleriMs = millis() + 1500;   // kalkışta geri kayabilir
   yanasmaDurumu(Y_YAKLAS);
@@ -700,6 +706,15 @@ void yBirakAdimi(uint32_t t) {
     yBitir();
     durum = DEVRIK;
     Log.printf("! Istasyona degdi ama dayanacak yer yok (egim %.0f), motorlar kapali. Kaldirip BOOT'a bas.\n", egim);
+    return;
+  }
+  // Dayanan robot 2 dereceyi geçmez. Hızla öne yatıyorsa önünde destek yoktur: devrilmeden dengeyi geri al.
+  if (egim > 3.0f && egim < 9.0f && A.yn_yon * aciHizi > 8.0f) {
+    motorEtkin(true);
+    yKacmaMs = t + 1500;
+    yDegdi = false;
+    Log.println(F("Onunde destek yok, dengeyi geri aldi."));
+    yYanGeri(0, "bosluga yaslandi");
     return;
   }
   if (egim < Y_BIRAK_ARKA) {   // istasyondan geriye düşüyor: dengeyi geri al
@@ -808,7 +823,14 @@ void yBirakAdimi(uint32_t t) {
 // Yaklaşırken 50 Hz: robot yol alıyorken birden duruyorsa istasyona değmiştir. Beklemeden yaslanmaya geçilir,
 // yoksa pinler tutmuşken itmeye devam eden motorlar gövdeyi geriye devirir.
 
+// Durmak tek başına değmek değildir: teker yere takılınca da robot durur. Yolun ortasında motorlar kesilince öne düştü
+// (30 Aralık 03:15). Değme için sarsıntı görülmüş ya da istasyonun yeri önceki değişten biliniyor olmalı.
+bool yDegmeKaniti(uint32_t t) {
+  if (yKontakta() || (yDarbeMs && t - yDarbeMs < 6000)) return true;
+  return yDuz && yDegdi && fabsf(yYuzeUzaklik()) < 0.03f;
+}
 bool yCarpti(uint32_t t) {
+  if (ySeyir && t - yDurumMs > 1000 && fabsf(aciHizi) > Y_DARBE_DON) yDarbeMs = t;
   if (yYol() > yIleriYol + 0.010f) { yIleriYol = yYol(); yIleriMs = t; }
   if (hedefHiz * A.yn_yon < 0.5f * A.yn_hiz) yIleriMs = t;   // yerinde dönerken sayma
   yEnIleri = fmaxf(yEnIleri, yYol());
@@ -822,7 +844,7 @@ bool yCarpti(uint32_t t) {
   else if (t - ySapMs > 250) return true;
   if (!ySeyir || yHizOrt > 0.2f * A.yn_hiz) { yCarpMs = 0; return false; }
   if (yCarpMs == 0) yCarpMs = t;
-  return t - yCarpMs >= Y_CARPMA_MS;
+  return t - yCarpMs >= (yDegmeKaniti(t) ? Y_CARPMA_MS : 2500);   // sarsıntı yoksa daha uzun bekle, belki yere takılmıştır
 }
 
 // Yeniden ölçüme dön; çok tekrarlandıysa bırak
