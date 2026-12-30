@@ -310,6 +310,18 @@ void yBitir() {
 float yRobotYonu() { return (konumSag() - konumSol()) * PI * A.teker_cap / A.iz * 180.0f / PI; }
 // Bir yana paket geldi
 float yYol();
+float yYuzeUzaklik();
+// Uzakta hızlı, istasyona yaklaştıkça yavaş. kalan: istasyona ya da yavaşlanacak yere kalan yol, m
+#ifndef Y_HIZ_UZAK
+#define Y_HIZ_UZAK 0.32f     // tur/s
+#endif
+#ifndef Y_HIZ_YAKIN
+#define Y_HIZ_YAKIN 1.0f     // yn_hiz'in katı
+#endif
+float yHizSec(float kalan) {
+  float yakin = A.yn_hiz * Y_HIZ_YAKIN;
+  return constrain(yakin + (kalan - 0.06f) * 5.0f, yakin, fmaxf(Y_HIZ_UZAK, yakin));
+}
 void yPaket(uint8_t yan, uint32_t t, float yon) {
   if (yan < 2) yPktYol[yan] = yYol();
   for (uint8_t i = Y_AC - 1; i > 0; i--) {
@@ -1461,7 +1473,7 @@ void yanasmaAdimi() {
       hedefDonus = yYonTut(yon);
       float yol = yYol();
       if (yDuz) {   // pinin karşısından dik gidiş: yön enkoderden tutulur, IR düzeltmesi yapılmaz
-        hedefHiz = A.yn_yon * A.yn_hiz;
+        hedefHiz = A.yn_yon * yHizSec(yYuzeUzaklik());
         bool c = yCarpti(t);
         if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yCarpmaAni()) { if (!yYanDuzelt(t, 0)) yBirak(); break; }
         if (A.yn_cek < 0.5f && !yKalibre && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
@@ -1489,7 +1501,8 @@ void yanasmaAdimi() {
       bool ortak = fabsf(yEksen) < 0.5f * yGenis - 4.0f;
       // Yön düzeltmesi ilerlerken yapılır: istasyonun dibinde durup dönmek pinlere yandan yük bindiriyordu
       // Bir yan 0.6 s paket almadıysa istasyon öbür yandadır: yavaşlayıp ikisi de görene kadar o yana dön
-      hedefHiz = A.yn_yon * A.yn_hiz;
+      // İlk gelişte uzaklık bilinmez. Ortak görüş genişse robot istasyonun dibinde değildir, ilk 10 cm hızlı gidilir.
+      hedefHiz = A.yn_yon * yHizSec(yGenis > 45.0f ? 0.16f - (yol - yYakYol) : 0);
       bool sg = yanMs[0][0] && t - yanMs[0][0] < 600, gg = yanMs[1][0] && t - yanMs[1][0] < 600;
       // İlerlemeyi durdurup döner: giderken dönünce istasyona varana kadar yetişemiyor, köşeye yanaşıyordu.
       // Yalnız yolun başında: dibe gelince tek alıcının kaybetmesi 1-2 cm kaçıklıktan olur, dönmek robotu yan döndürür
@@ -1671,7 +1684,7 @@ void yKonumAdimi(uint32_t t, float yon) {
   if (yKonAdim == 1) {   // çapraz yöne dön
     if (oturdu) yKonAdim = 2;
   } else if (yKonAdim == 2) {   // yana kayma bitene kadar git
-    hedefHiz = A.yn_yon * A.yn_hiz;
+    hedefHiz = A.yn_yon * yHizSec(fminf(yer, 2.0f * fabsf(yan) + 0.05f));
     if (yan * (yHedef - dik) <= 0 || fabsf(yan) < 0.002f || yer < 0.0f) { yHedef = dik; yKonAdim = 3; yOturmaMs = 0; hedefHiz = 0; }
   } else if (yKonAdim == 3) {   // yüze dik dön ve denetle
     if (oturdu) {
