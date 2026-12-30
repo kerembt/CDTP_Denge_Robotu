@@ -211,6 +211,7 @@ const float Y_KACMA_HIZ = 1.3f;      // tur/s
 const float Y_KACMA_GUC = 0.55f;     // 0..1
 const float Y_BIRAK_ARKA = -5.0f;    // derece: geriye düşüyorsa motorları geri aç
 uint8_t yDegSay = 0;
+const float Y_CARPMA_DON = 30.0f;    // derece/s
 uint32_t yPilMs = 0;
 uint8_t yPilSay = 0;
 // Pinler tuttu mu: motorlar kapalı, robot dayalı dururken pil gerilimine bakılır. Kayıtlarda şarj başlayınca ilk
@@ -512,7 +513,7 @@ bool yDegdi = true;   // yCx, yCy gerçekten değilen yer mi
 void yYanGeri(float m, const char* neden) {
   if (yArama) {   // ince arama: yön sabit, hedef ızgaradaki yer
     yElVar = false;
-    yCx = yPx; yCy = yPy;
+    yDegmeYeri();
     yGeriBasla(neden);
     if (yDurum != Y_GERI) return;
     yEl = yAraOrta + (yAraNo ? Y_ARA_YER[yAraNo - 1] : 0);
@@ -532,7 +533,7 @@ void yYanGeri(float m, const char* neden) {
     }
   }
   yNor = n; yNorVar = true; yElVar = false;
-  yCx = yPx; yCy = yPy;
+  yDegmeYeri();
   yGeriBasla(neden);
   if (yDurum != Y_GERI) return;
   float nr = yNor * PI / 180.0f;
@@ -650,6 +651,14 @@ void yYaklasBasla() {
 }
 
 // Değdiği anı yakala (0.1 s): teker takılıp yavaşlar, gövde ise ataletle öne yatmaya devam eder.
+// Çarpma anı: gövde bir anda sarsılır. Mıknatıs pini yakaladığında motorlar açık kalırsa robot çekilmeyi denge kaybı
+// sanıp kendini geri atıyor, pini koparıyordu. O yüzden sarsıntının ilk anında motorlar kesilir.
+bool yCarpmaAni() {
+  float v = A.yn_yon * 0.5f * (vSol + vSag), egim = A.yn_yon * (aci - A.ofset);
+  if (!ySeyir || fabsf(aciHizi) < Y_CARPMA_DON || v < -0.1f || v > 0.9f || egim < -0.6f || egim > 3.0f) return false;
+  // Yeri önceden biliniyorsa yalnız orada say
+  return !yDuz || !yDegdi || fabsf(yYuzeUzaklik()) < 0.03f;
+}
 bool yYeniDegdi() {
   float v = A.yn_yon * 0.5f * (vSol + vSag), egim = A.yn_yon * (aci - A.ofset), hedef = A.yn_yon * hedefAci;
   bool d = ySeyir && v < 0.35f * A.yn_hiz && egim > 0.3f && egim > hedef + 0.5f && A.yn_yon * aciHizi > -4.0f;
@@ -675,7 +684,7 @@ void yBirak() {
   yPilRef = yPilTop = yPilN = yPilBas = 0;
   yPilSus = false;
   hedefHiz = hedefDonus = 0;
-  yCx = yPx; yCy = yPy;
+  yDegmeYeri();
   yYasYol = yYol();
   Log.printf("Istasyona degdi, motorlar birakildi (egim %+.1f).\n", A.yn_yon * (aci - A.ofset));
   yanasmaDurumu(Y_BIRAK);
@@ -1325,7 +1334,8 @@ void yanasmaAdimi() {
       if (yDuz) {   // pinin karşısından dik gidiş: yön enkoderden tutulur, IR düzeltmesi yapılmaz
         hedefHiz = A.yn_yon * A.yn_hiz;
         bool c = yCarpti(t);
-        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
+        if (A.yn_kapat > 0.5f && A.yn_cek < 0.5f && yCarpmaAni()) { if (!yYanDuzelt(t, 0)) yBirak(); break; }
+        if (A.yn_cek < 0.5f && !yKalibre && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
         if (c) { hedefHiz = 0; if (!yYanDuzelt(t, 0)) yaslanBasla(); }
         else if (yYanKontrol(t)) break;
         else if (yYuzeUzaklik() < (yDegdi ? -0.08f : -0.45f)) { yNorVar = yElVar = yArama = false; yGeriBasla("istasyon beklenen yerde degil"); }
@@ -1371,7 +1381,8 @@ void yanasmaAdimi() {
       if (fabsf(yHedef - yon) > 2.5f && t - yDurumMs > 300) hedefHiz = 0;   // önce dön, sonra git
       if (A.yn_kapat > 0.5f) {
         bool c = yCarpti(t);
-        if (A.yn_cek < 0.5f && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
+        if (A.yn_cek < 0.5f && yCarpmaAni()) { if (!yYanDuzelt(t, 0)) yBirak(); break; }
+        if (A.yn_cek < 0.5f && !yKalibre && yYeniDegdi()) { if (!yYanDuzelt(t, 0)) yDegisteBirak(); break; }
         if (c) { hedefHiz = 0; if (!yYanDuzelt(t, 0)) yaslanBasla(); break; }
       }
       if ((ortak || yGenis < 24.0f) && yYanKontrol(t)) break;
@@ -1436,6 +1447,12 @@ void yKonumGuncelle() {
   yPoSol = a; yPoSag = b;
   float y = yRobotYonu() * PI / 180.0f;
   yPx += ds * cosf(y); yPy += ds * sinf(y);
+}
+// İstasyonun önü: robot çarpıp geri sektiyse şu an durduğu yer değil, vardığı en ileri nokta
+void yDegmeYeri() {
+  float g = constrain(yEnIleri - yYol(), 0.0f, 0.15f), h = yRobotYonu() * PI / 180.0f;
+  yCx = yPx + g * cosf(h);
+  yCy = yPy + g * sinf(h);
 }
 float yYanKonum() { float n = yNor * PI / 180.0f; return -yPx * sinf(n) + yPy * cosf(n); }   // + sol
 float yYuzeUzaklik() { float n = yNor * PI / 180.0f; return (yCx - yPx) * cosf(n) + (yCy - yPy) * sinf(n); }
@@ -1602,7 +1619,7 @@ void yaslanAdimi(uint32_t t) {
     }
     if (cekDene) {
       // Gerilim yok: pin tutmuş ama ölçülemiyor olabilir. Çekerek dene.
-      yCx = yPx; yCy = yPy;
+      yDegmeYeri();
       yCekYol = yYol();
       yanasmaDurumu(Y_CEK);
       return;
