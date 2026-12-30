@@ -1361,10 +1361,29 @@ void yanasmaAdimi() {
 
   // Tararken yerinde dur: robot 5-11 cm kayıyordu, yakın mesafede bu, ölçülen yönü 10 dereceden çok bozuyor.
   if (yDurum == Y_ARA || yDurum == Y_OLC || yDurum == Y_DON) {
-    if (!yYerVar) { yYerVar = true; yYerX = yPx; yYerY = yPy; }
+    static float donYon = 0;
+    static uint32_t donMs = 0;
+    static bool geride = false;
+    if (!yYerVar) { yYerVar = true; yYerX = yPx; yYerY = yPy; donYon = yon; donMs = t; geride = false; }
     float y = yon * PI / 180.0f;
     float e = (yYerX - yPx) * cosf(y) + (yYerY - yPy) * sinf(y);   // m, + istasyona doğru
     hedefHiz = A.yn_yon * constrain(e * Y_YER_KP / (PI * A.teker_cap), -0.25f, 0.25f);
+    // İstasyona çok yakın başladıysa köşesi takılır, dönemez: önce biraz geri çekil, sonra taramaya baştan başla.
+    if (geride) {
+      if (fabsf(e) > 0.02f && t - donMs < 6000) { sonKomutMs = t; return; }
+      geride = false;
+      donYon = yon; donMs = t;
+      yAramaBasla(yon);
+    }
+    if (yDurum == Y_DON || fabsf(yon - donYon) > 3.0f) { donYon = yon; donMs = t; }
+    else if (t - donMs > 2500) {
+      Log.println(F("Donemiyor, istasyona cok yakin: 12 cm geri cekiliyor."));
+      yYerX = yPx - 0.12f * cosf(y); yYerY = yPy - 0.12f * sinf(y);
+      geride = true; donMs = t;
+      tIntegral = 0;
+      sonKomutMs = t;
+      return;
+    }
   } else yYerVar = false;
 
   // Kenar yöntemi
