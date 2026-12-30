@@ -213,6 +213,7 @@ const float Y_KACMA_GUC = 0.55f;     // 0..1
 const float Y_BIRAK_ARKA = -5.0f;    // derece: geriye düşüyorsa motorları geri aç
 uint8_t yDegSay = 0;
 const float Y_CARPMA_DON = 30.0f;    // derece/s
+const float Y_SERT_HIZ = 0.28f;      // tur/s: bundan hızlı çarptıysa motor kesilmez, gövde geri savruluyor
 const float Y_DARBE_DON = 22.0f;     // derece/s
 uint32_t yPilMs = 0;
 uint8_t yPilSay = 0;
@@ -672,7 +673,8 @@ void yYaklasBasla() {
 // sanıp kendini geri atıyor, pini koparıyordu. O yüzden sarsıntının ilk anında motorlar kesilir.
 bool yCarpmaAni() {
   float v = A.yn_yon * 0.5f * (vSol + vSag), egim = A.yn_yon * (aci - A.ofset);
-  if (!ySeyir || fabsf(aciHizi) < Y_CARPMA_DON || v < -0.1f || v > 0.9f || egim < -0.6f || egim > 3.0f) return false;
+  if (!ySeyir || v < -0.1f || v > Y_SERT_HIZ || egim < -0.6f || egim > 3.0f) return false;
+  if (fabsf(aciHizi) < Y_CARPMA_DON) return false;
   // Yeri önceden biliniyorsa yalnız orada say
   return !yDuz || !yDegdi || fabsf(yYuzeUzaklik()) < 0.03f;
 }
@@ -731,7 +733,8 @@ void yBirakAdimi(uint32_t t) {
   if (egim < Y_BIRAK_ARKA) {   // istasyondan geriye düşüyor: dengeyi geri al
     motorEtkin(true);
     yKacmaMs = t + 1500;   // toparlanırken hızlanması normaldir
-    yGeriBasla("istasyondan geriye dustu");
+    yDegdi = true;
+    yYanGeri(0, "istasyondan geriye dustu");   // yeri ve yönü biliyor, yeniden taramadan düz gelir
     return;
   }
   if (!yPilBas) { yPilTop += pilVoltaji(); yPilN++; }   // şarj başlamadan önceki ortalama
