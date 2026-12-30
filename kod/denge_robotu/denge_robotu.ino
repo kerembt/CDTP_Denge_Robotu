@@ -279,7 +279,7 @@ void disDongu() {
       oncekiK = Command::Stop;
     }
     if (k == Command::Stop) iptalSonrasi = false;
-    if (k != Command::Stop && !yanasmaSurer && !iptalSonrasi) yOtoYenile();
+    if (k != Command::Stop && k != Command::Backward && !yanasmaSurer && !iptalSonrasi) yOtoYenile();   // geri çekmek istasyondan ayrılmaktır, yeniden yanaşma istemez
     bool elDurdu = !yanasmaSurer && k == Command::Stop && oncekiK != Command::Stop;
     if (!yanasmaSurer && k != oncekiK) {
       Log.printf("Eldiven komutu: %s\n", commandText(k));
