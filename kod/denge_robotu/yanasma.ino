@@ -233,7 +233,7 @@ float yGeriYol0 = 0;
 const uint32_t Y_PIL_MIK_MS = 25000;   // mıknatıs tutarken şarjın başlaması beklenen en uzun süre
 // İnce arama: iki yan alıcı da görürken pin tutmadıysa robot en çok 1-2 cm yandadır, IR bundan iyisini ölçemez. O yerin
 // çevresi 6 mm'lik adımlarla denenir. Konum enkoderden tutulur (gelişler arası fark 2-3 mm), IR düzeltmesi yapılmaz.
-const float Y_ARA_YER[] = {-0.018f, -0.024f, -0.012f, -0.030f, -0.006f, 0.000f};   // m, + sola
+const float Y_ARA_YER[] = {-0.006f, 0.006f, -0.012f, 0.012f, -0.018f, -0.024f};   // m, + sola
 const uint8_t Y_ARA_ADET = 6;
 bool yArama = false;
 float yAraOrta = 0;
@@ -565,17 +565,6 @@ bool yYanDuzelt(uint32_t t, float enAz) {
   // Ölçüm 1-2 cm oynar. Yön değiştiren düzeltme yarım uygulanır, yoksa robot sağa sola gidip geliyordu.
   if (yYanDeneme == 0) yYanSon = 0;
   if (yYanSon * m < 0) m = constrain(m, -0.5f * fabsf(yYanSon), 0.5f * fabsf(yYanSon));
-  // İki yan da görüyor: robot IR'a göre ortada. Kayıtlarda pin bu yerin yaklaşık 2 cm sağında tuttu (30 Aralık 02:54,
-  // 03:22, 03:30). Burada yaslanıp beklemek yerine doğrudan oraya git.
-  if (enAz == 0 && fabsf(m) < (yYanDeneme >= 2 ? 0.012f : Y_YAN_TAMAM)) {
-    yAraNo = 1;
-    yDegdi = true;
-    Log.printf("Ortalandi, pinin yerine geciyor: %+.0f mm (+ sola).\n", 1000.0f * Y_ARA_YER[0]);
-    yYanGeri(Y_ARA_YER[0], "ortalandi");
-    yAraOrta = yEl - Y_ARA_YER[0];
-    yArama = yDurum == Y_GERI;
-    return true;
-  }
   float tamam = enAz != 0 ? 0.004f : yYanDeneme >= 2 ? 0.012f : Y_YAN_TAMAM;
   if (fabsf(m) < tamam || yYanDeneme >= Y_YAN_MAX) return false;
   yYanSon = m;
